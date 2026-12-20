@@ -57,6 +57,7 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 </header>
 <main>
 <p class="tt loi" id="canhBaoApp" hidden>Trang đang mở trong ứng dụng (không phải Chrome): nút Chụp có thể chỉ mở bộ sưu tập ảnh và có thể không lưu được PDF. Nên mở trang bằng Chrome: bấm nút chia sẻ hoặc ba chấm của ứng dụng, chọn Mở trong trình duyệt (hoặc chép đường dẫn dán vào Chrome).</p>
+<p class="tt" id="linkNgoai" hidden>Muốn máy ảnh mở ngay trong trang và báo đạt lúc đang ngắm: mở bản này bằng Chrome: <a href="https://trungthh.github.io/chup-ban-ve/">trungthh.github.io/chup-ban-ve</a> (trong claude.ai trang không được dùng máy ảnh trực tiếp).</p>
 <section id="mayAnh" hidden>
 <div id="khungMay"><video id="vid" playsinline muted autoplay></video><canvas id="phu"></canvas><p id="huong">Đang mở máy ảnh…</p></div>
 <div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="tatMay">Tắt máy ảnh</button></div>
@@ -284,7 +285,7 @@ $('taiPdf').onclick = async () => { if (S.jpg) tai(await taoPdfBlob(), tenTep() 
 /* ---- máy ảnh trực tiếp (ngoài claude.ai): xem trực tiếp, báo đạt lúc ngắm, chụp ở mức ảnh lớn nhất ---- */
 const M = { stream: null, ic: null, max: null, chay: false, ban: false, ms: 0, can: null, dat: false };
 const coMay = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !window.claude;
-if (coMay) $('batMay').hidden = false;
+if (coMay) $('batMay').hidden = false; if (window.claude) $('linkNgoai').hidden = false;
 async function batMay() {
   try { M.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (e) { $('trangThai').textContent = 'Không mở được máy ảnh trong trang (' + e.name + '): dùng nút Chụp hoặc Chọn ảnh có sẵn.'; log('mở máy ảnh lỗi: ' + e.name); return; }
