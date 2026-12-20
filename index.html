@@ -199,7 +199,7 @@ $('h-').onclick = () => datLuoi(S.hang - 1, S.cot); $('h+').onclick = () => datL
 $('c-').onclick = () => datLuoi(S.hang, S.cot - 1); $('c+').onclick = () => datLuoi(S.hang, S.cot + 1);
 
 /* ---- bước 1: ảnh cả tờ ---- */
-async function nhanTong(file) {
+async function nhanTong(file, opt = {}) {   // opt.tuMay: chụp bằng máy ảnh trong trang
   if (!cv || !file) return; const ta = performance.now(); $('trangThai').textContent = 'Đang tìm khung bản vẽ…'; await tick();
   try {
     if (S.mat) S.mat.delete(); if (S.T) { S.T.gray.delete(); S.T.orb.des.delete(); }
@@ -208,10 +208,11 @@ async function nhanTong(file) {
     if (k && k.trongAnh && k.vuong) S.khung = k.quad;
     else { S.khung = [[0.02 * S.W, 0.02 * S.H], [0.98 * S.W, 0.02 * S.H], [0.98 * S.W, 0.98 * S.H], [0.02 * S.W, 0.98 * S.H]]; canhBao = 'Không thấy trọn khung in của bản vẽ: tạm lấy gần hết ảnh. Nên chụp lại, đứng cao hơn cho thấy đủ 4 góc khung.'; }
     S.tyLe = BV.tyLeThat(S.khung, 0.75 * Math.max(S.W, S.H), S.W / 2, S.H / 2); S.Hs = BV.phepToTong(cv, S.khung);
-    S.anhMau = M.max ? { w: M.max.w, h: M.max.h } : null; S.daChinhLuoi = !!S.anhMau; const g = luoiGoiY(); S.T = BV.chuanBiTong(cv, S.mat); S.anh = []; S.cur = 0; $('ds').innerHTML = ''; $('tt').hidden = true;
+    const vt = opt.tuMay ? vungThay() : null;   // chụp trong trang: chia ô theo phần ảnh thấy trên màn hình (người dùng căn ô theo màn hình)
+    S.anhMau = vt || (M.max ? { w: M.max.w, h: M.max.h } : null); S.daChinhLuoi = !!S.anhMau; const g = luoiGoiY(); S.T = BV.chuanBiTong(cv, S.mat); S.anh = []; S.cur = 0; $('ds').innerHTML = ''; $('tt').hidden = true;
     $('b2').hidden = false; chuanBiNen(); datLuoi(g.hang, g.cot);
-    log(`ảnh cả tờ ${w}x${h}: tìm khung, chuẩn bị ${((performance.now() - ta) / 1000).toFixed(1)} s; tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}; lưới ${S.hang}x${S.cot}`);
-    $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Chia ${S.hang} x ${S.cot} = ${S.o.length} ô${S.anhMau ? ` (máy chụp ${(S.anhMau.w * S.anhMau.h / 1e6).toFixed(0)} MP, đủ ${$('dpi').value} dpi)` : ''}. Ô đánh số từ trên xuống, hết cột thì sang cột bên phải.`;
+    log(`ảnh cả tờ ${w}x${h}: tìm khung, chuẩn bị ${((performance.now() - ta) / 1000).toFixed(1)} s; tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}; lưới ${S.hang}x${S.cot}${vt ? ` (theo phần thấy trên màn hình ${vt.w}x${vt.h})` : ''}`);
+    $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Chia ${S.hang} x ${S.cot} = ${S.o.length} ô${S.anhMau ? ` (${vt ? 'màn hình máy ảnh thấy' : 'máy chụp'} ${(S.anhMau.w * S.anhMau.h / 1e6).toFixed(0)} MP, mỗi ô đủ ${$('dpi').value} dpi)` : ''}. Ô đánh số từ trên xuống, hết cột thì sang cột bên phải.`;
     $('b2').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { $('trangThai').textContent = 'Lỗi: ' + (e.message || e); log('lỗi ảnh cả tờ: ' + (e.message || e)); }
 }
@@ -329,7 +330,25 @@ const tenTep = () => 'ban-ve-' + new Date().toLocaleDateString('sv').replace(/-/
 $('taiJpg').onclick = () => S.jpg && tai(S.jpg.blob, tenTep() + '.jpg');
 $('taiPdf').onclick = async () => { if (S.jpg) tai(await taoPdfBlob(), tenTep() + '.pdf'); };
 /* ---- máy ảnh trực tiếp (ngoài claude.ai): xem trực tiếp, báo đạt lúc ngắm, chụp ở mức ảnh lớn nhất ---- */
-const M = { stream: null, ic: null, max: null, chay: false, ban: false, ms: 0, can: null, dat: false };
+const M = { stream: null, ic: null, max: null, chay: false, ban: false, ms: 0, can: null, dat: false, kXem: null, mauK: [], xemCuoi: null };
+// Hình xem (thường 16:9) chỉ là phần giữa của ảnh chụp (4:3): A55 xem 1080x1920, ảnh 3000x4000 -> màn hình thấy 2250x4000 của ảnh,
+// 1 điểm ảnh hình xem = 4000/1920 = 2,08 điểm ảnh ảnh chụp (không phải 3000/1080 = 2,78: trước 20/12 ước dpi lúc ngắm cao hơn thật 1,33 lần).
+function coAnhTheoXem() {   // cỡ ảnh chụp, xoay cùng chiều hình xem
+  const v = $('vid'), co = M.anhThat || M.max; if (!co || !v.videoWidth) return null;
+  const l = Math.max(co.w, co.h), n = Math.min(co.w, co.h); return v.videoWidth < v.videoHeight ? { w: n, h: l } : { w: l, h: n };
+}
+function tiLeHinhHoc() { const v = $('vid'), c = coAnhTheoXem(); return c ? Math.min(c.w / v.videoWidth, c.h / v.videoHeight) : null; }
+function tiLeXem() { return M.kXem || tiLeHinhHoc(); }   // số điểm ảnh ảnh chụp ứng với 1 điểm ảnh hình xem (đã hiệu chỉnh nếu đo được)
+function vungThay() {   // phần ảnh chụp thấy được trên màn hình, điểm ảnh ảnh chụp
+  const v = $('vid'), c = coAnhTheoXem(), k = tiLeXem(); if (!c || !k) return null;
+  return { w: Math.min(c.w, Math.round(v.videoWidth * k)), h: Math.min(c.h, Math.round(v.videoHeight * k)) };
+}
+function hieuChinh(r, nguon) {   // r: tỷ lệ đo được giữa ảnh chụp và hình xem lúc bấm chụp (chỉ lấy lần bấm khi đang báo đạt, tay giữ yên)
+  // máy khác A55 có thể không cắt phần giữa đúng tỷ lệ: từ 2 lần đo trở lên thì dùng số nhỏ hơn của trung vị (ước dpi thấp, an toàn)
+  const g = tiLeHinhHoc(); if (!g || !(r > 0.6 * g && r < 1.5 * g)) { log(`bỏ hiệu chỉnh theo ${nguon}: ${r.toFixed(3)} (hình học ${g ? g.toFixed(3) : '?'})`); return; }
+  M.mauK.push(r); if (M.mauK.length < 2) return; const s = [...M.mauK].sort((a, b) => a - b); M.kXem = s[(s.length - 1) >> 1];
+  log(`hiệu chỉnh tỷ lệ ảnh chụp/hình xem (${M.mauK.length} lần đo, hình học ${g.toFixed(3)}): dùng ${M.kXem.toFixed(3)}`); thongSoMay();
+}
 const coMay = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !window.claude;
 if (coMay) $('batMay').hidden = false; if (window.claude) $('linkNgoai').hidden = false;
 async function batMay() {
@@ -339,7 +358,7 @@ async function batMay() {
   M.max = null; M.ic = null;
   if ('ImageCapture' in window) { M.ic = new ImageCapture(tr); try { const c = await M.ic.getPhotoCapabilities(); if (c.imageWidth && c.imageWidth.max) M.max = { w: c.imageWidth.max, h: c.imageHeight.max }; } catch (e) {} }
   const caiDat = tr.getSettings ? tr.getSettings() : {}; const kn = tr.getCapabilities ? tr.getCapabilities() : {};
-  M.track = tr; M.den = false; M.coDen = !!kn.torch; M.coChop = false; M.anhThat = null; $('den').hidden = !M.coDen; $('den').textContent = 'Bật đèn';
+  M.track = tr; M.den = false; M.coDen = !!kn.torch; M.coChop = false; M.anhThat = null; M.kXem = null; M.mauK = []; M.xemCuoi = null; $('den').hidden = !M.coDen; $('den').textContent = 'Bật đèn';
   if (M.ic) { try { const pc = await M.ic.getPhotoCapabilities(); M.coChop = Array.isArray(pc.fillLightMode) && pc.fillLightMode.includes('flash'); } catch (e) {} }
   log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}; đèn ${M.coDen ? 'có' : 'không'}; đèn chớp ${M.coChop ? 'có' : 'không'}${kn.zoom ? `; zoom ${kn.zoom.min}–${kn.zoom.max}` : ''}`);
   thongSoMay();
@@ -380,12 +399,12 @@ function xuLyKhung() {
     const { mat, W, H } = layKhungXem(960); const o = S.o[S.cur];
     const P = oToPoly(o.can).map(p => [p[0] / tlVe, p[1] / tlVe]); const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = 0.8 * (x1 - x0), dy = 0.8 * (y1 - y0);
     const r = BV.datAnh(cv, S.T, mat, 1, { vung: [x0 - dx, y0 - dy, x1 + dx, y1 + dy], diemGan: 1500 }); mat.delete();
-    if (r.loi) { khoa = 'lac'; huong = `Chưa nhận ra chỗ này: đưa máy tới ô ${o.so} (xem ô số ${o.so} trên ảnh cả tờ bên dưới), giữ yên`; }
+    if (r.loi) { M.xemCuoi = null; khoa = 'lac'; huong = `Chưa nhận ra chỗ này: đưa máy tới ô ${o.so} (xem ô số ${o.so} trên ảnh cả tờ bên dưới), giữ yên`; }
     else {
       const Hi = BV._.nghich3(r.H); const veHinh = (u, v_) => { const [X, Y] = BV._.chieu(S.Hs, u, v_); return BV._.chieu(Hi, X, Y); };
       const [a0, b0, a1, b1] = o.can; const Q = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v_]) => veHinh(u, v_));
       const kq = BV.kiemO(r.H, W, H, S.Hs, [o], +$('kho').value, S.tyLe);
-      const doc = W < H, co = M.anhThat || M.max; const anhW = co ? (doc ? Math.min(co.w, co.h) : Math.max(co.w, co.h)) : W; const dpi = kq.dpi * anhW / W; const can = +$('dpi').value;
+      const kx = tiLeXem(), dpiXem = kq.dpi * v.videoWidth / W; const dpi = kx ? dpiXem * kx : kq.dpi; const can = +$('dpi').value; M.xemCuoi = { dpiXem, t: performance.now() };
       const cx = Q.reduce((s_, p) => s_ + p[0], 0) / 4, cy = Q.reduce((s_, p) => s_ + p[1], 0) / 4; const qx = Q.map(p => p[0]), qy = Q.map(p => p[1]);
       const rong = (Math.max(...qx) - Math.min(...qx)) / W, cao = (Math.max(...qy) - Math.min(...qy)) / H, lech = 0.06;
       dat = kq.phu >= 0.95 && dpi >= 0.9 * can;
@@ -403,15 +422,19 @@ function xuLyKhung() {
   const [fx, fy, fw, fh] = khungCoDinh(phu, ox, oy, vw, vh); x.setLineDash([14 * dpr, 10 * dpr]); x.lineWidth = 3 * dpr; x.strokeStyle = M.dat ? '#00e070' : 'rgba(255,255,255,.9)'; x.strokeRect(fx, fy, fw, fh); x.setLineDash([]);
 }
 function thongSoMay() {
-  const v = $('vid'), co = M.anhThat || M.max;
-  $('ttMay').textContent = `Hình xem ${v.videoWidth} x ${v.videoHeight}; ảnh chụp ${co ? `${co.w} x ${co.h} (${(co.w * co.h / 1e6).toFixed(0)} MP)${M.anhThat ? '' : ', theo máy báo'}` : 'chưa rõ cỡ (biết sau tấm đầu)'}; đèn ${M.coDen ? (M.den ? 'đang bật' : 'tắt') : 'máy không cho trình duyệt bật'}${M.coChop ? ', có đèn chớp khi chụp' : ''}.`;
+  const v = $('vid'), co = M.anhThat || M.max, c = coAnhTheoXem(), vt = vungThay();
+  const thay = c && vt && vt.w * vt.h < 0.97 * c.w * c.h ? `, màn hình thấy phần giữa ${vt.w} x ${vt.h} (${(vt.w * vt.h / 1e6).toFixed(0)} MP)` : '';
+  $('ttMay').textContent = `Hình xem ${v.videoWidth} x ${v.videoHeight}; ảnh chụp ${co ? `${co.w} x ${co.h} (${(co.w * co.h / 1e6).toFixed(0)} MP)${M.anhThat ? '' : ', theo máy báo'}${thay}` : 'chưa rõ cỡ (biết sau tấm đầu)'}; đèn ${M.coDen ? (M.den ? 'đang bật' : 'tắt') : 'máy không cho trình duyệt bật'}${M.coChop ? ', có đèn chớp khi chụp' : ''}.`;
 }
 $('den').onclick = async () => { if (!M.track || !M.coDen) return; try { await M.track.applyConstraints({ advanced: [{ torch: !M.den }] }); M.den = !M.den; $('den').textContent = M.den ? 'Tắt đèn' : 'Bật đèn'; log('đèn ' + (M.den ? 'bật' : 'tắt')); } catch (e) { log('bật đèn lỗi: ' + e.name); } thongSoMay(); };
 $('batMay').onclick = () => batMay(); $('tatMay').onclick = () => tatMay();
 $('nutChup').onclick = async () => {
   if (!M.chay) return; $('nutChup').disabled = true; const ta = performance.now();
+  const xemMoi = S.T && M.xemCuoi && ta - M.xemCuoi.t < 1500 ? M.xemCuoi : null, datLucBam = M.dat;   // hình xem ngay trước lúc bấm, để so dpi lúc ngắm với ảnh chụp
   try { const blob = await chupAnh(); try { const kt = await kichThuoc(blob); M.anhThat = { w: kt.w, h: kt.h }; thongSoMay(); } catch (e) {} log(`chụp ${((performance.now() - ta) / 1000).toFixed(1)} s, ${(blob.size / 1e6).toFixed(1)} MB${M.anhThat ? `, ${M.anhThat.w}x${M.anhThat.h}` : ''}${M.dat ? '' : ' (lúc chụp chưa báo đạt)'}`);
-    if (!S.T) await nhanTong(blob); else await nhanGan([blob], true); }
+    if (!S.T) await nhanTong(blob, { tuMay: true });
+    else { const n0 = S.anh.length; await nhanGan([blob], true); const a = S.anh[S.anh.length - 1];
+      if (xemMoi && S.anh.length > n0 && a.H) { const dXem = xemMoi.dpiXem * tiLeXem(); log(`ô ${a.o}: lúc ngắm ước ${dXem.toFixed(0)} dpi, ảnh chụp đo ${a.dpi.toFixed(0)} dpi`); if (datLucBam) hieuChinh(a.dpi / xemMoi.dpiXem, 'ảnh ô ' + a.o); } } }
   catch (e) { log('chụp lỗi: ' + (e.message || e)); }
   $('nutChup').disabled = false; nutChupNhan(); if (M.chay) $('mayAnh').scrollIntoView({ behavior: 'smooth' });
 };

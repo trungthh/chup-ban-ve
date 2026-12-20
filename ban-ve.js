@@ -268,9 +268,14 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   // 4.7 nhãn: ảnh có (khoảng cách tới mép, chặn 1/4 cạnh ngắn) x căn(độ nét) lớn nhất; trọng số hoà = nhãn làm mờ (sigma 1 ô thô = 8 điểm ảnh) x chỗ hợp lệ
   const maxNet = new Float32Array(nL); for (let k = 0; k < N; k++) for (let i = 0; i < nL; i++) if (netCho[k][i] > maxNet[i]) maxNet[i] = netCho[k][i];
   let maxNetSan = 1; { const v = Array.from(maxNet).filter(x => x > 0).sort((p_, q_) => p_ - q_); const san = (v[Math.floor(0.3 * v.length)] || 1) * 0.5; maxNetSan = san; for (let i = 0; i < nL; i++) maxNet[i] = Math.max(maxNet[i], san); for (let k = 0; k < N; k++) for (let i = 0; i < nL; i++) netCho[k][i] = Math.max(netCho[k][i], san * (netCho[k][i] > 0 ? 1 : 0)); }
+  // ảnh kém chi tiết hơn bản ra (điểm ảnh ảnh / điểm ảnh tờ ra < 1 ở giữa ảnh, vd ảnh 12 MP chụp xa lẫn với ảnh 50 MP) bị hạ điểm theo bình phương tỷ lệ:
+  // chỉ lấp chỗ ảnh chi tiết không phủ (bộ ảnh cùng mức, đủ dpi: hệ số 1, kết quả như cũ)
+  const heSoDpi = anh.map((a, k) => { const cx = a.w / 2, cy = a.h / 2, p = chieu(G[k], cx, cy), px = chieu(G[k], cx + 10, cy), py = chieu(G[k], cx, cy + 10);
+    const det = Math.abs((px[0] - p[0]) * (py[1] - p[1]) - (px[1] - p[1]) * (py[0] - p[0])) / 100; const r = det > 0 ? 1 / Math.sqrt(det) : 1; return Math.min(1, r) ** 2; });
+  if (heSoDpi.some(v => v < 1)) ghi('ảnh kém chi tiết hơn bản ra (hệ số chọn): ' + heSoDpi.map((v, k) => v < 1 ? `ảnh ${k + 1} ${v.toFixed(2)}` : '').filter(Boolean).join(', '));
   const nhan = new Int8Array(nL).fill(-1), diem = new Float32Array(nL);
   for (let k = 0; k < N; k++) {
-    const { w, h } = anh[k], cap = 0.25 * Math.min(w, h), b = 0.01 * Math.min(w, h), sn = Math.sqrt(anh[k].net); const Hi = Gi[k];
+    const { w, h } = anh[k], cap = 0.25 * Math.min(w, h), b = 0.01 * Math.min(w, h), sn = Math.sqrt(anh[k].net) * heSoDpi[k]; const Hi = Gi[k];
     for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
       const X = x * L + L / 2, Y = y * L + L / 2; const d = Hi[6] * X + Hi[7] * Y + Hi[8]; const u = (Hi[0] * X + Hi[1] * Y + Hi[2]) / d, v = (Hi[3] * X + Hi[4] * Y + Hi[5]) / d;
       const kc = Math.min(u - b, v - b, w - b - u, h - b - v); if (kc <= 0) continue; const i = y * lw + x; const sc = Math.min(kc, cap) * sn * (opt.netCho === false ? 1 : 0.35 + 0.65 * netCho[k][i] / maxNet[i]); if (sc > diem[i]) { diem[i] = sc; nhan[i] = k; }
