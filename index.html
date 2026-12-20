@@ -67,7 +67,7 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 <p class="tt" id="linkNgoai" hidden>Muốn máy ảnh mở ngay trong trang và báo đạt lúc đang ngắm: mở bản này bằng Chrome: <a href="https://trungthh.github.io/chup-ban-ve/">trungthh.github.io/chup-ban-ve</a> (trong claude.ai trang không được dùng máy ảnh trực tiếp).</p>
 <section id="mayAnh" hidden>
 <div id="khungMay"><video id="vid" playsinline muted autoplay></video><canvas id="phu"></canvas><p id="huong">Đang mở máy ảnh…</p></div>
-<div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="tatMay">Tắt máy ảnh</button></div>
+<div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="den" hidden>Bật đèn</button><button id="tatMay">Tắt máy ảnh</button></div>
 <p class="hd" id="ttMay"></p>
 </section>
 <section id="b1">
@@ -338,16 +338,18 @@ async function batMay() {
   const tr = M.stream.getVideoTracks()[0]; const v = $('vid'); v.srcObject = M.stream; await v.play().catch(() => {});
   M.max = null; M.ic = null;
   if ('ImageCapture' in window) { M.ic = new ImageCapture(tr); try { const c = await M.ic.getPhotoCapabilities(); if (c.imageWidth && c.imageWidth.max) M.max = { w: c.imageWidth.max, h: c.imageHeight.max }; } catch (e) {} }
-  const caiDat = tr.getSettings ? tr.getSettings() : {};
-  log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ (chụp từ khung xem)'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}`);
-  $('ttMay').textContent = M.max ? `Ảnh chụp: ${M.max.w} x ${M.max.h} (${(M.max.w * M.max.h / 1e6).toFixed(0)} MP), mức lớn nhất trình duyệt dùng được.` : 'Trình duyệt không cho chụp ảnh lớn: ảnh lấy từ khung xem (nhỏ hơn).';
+  const caiDat = tr.getSettings ? tr.getSettings() : {}; const kn = tr.getCapabilities ? tr.getCapabilities() : {};
+  M.track = tr; M.den = false; M.coDen = !!kn.torch; M.coChop = false; M.anhThat = null; $('den').hidden = !M.coDen; $('den').textContent = 'Bật đèn';
+  if (M.ic) { try { const pc = await M.ic.getPhotoCapabilities(); M.coChop = Array.isArray(pc.fillLightMode) && pc.fillLightMode.includes('flash'); } catch (e) {} }
+  log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}; đèn ${M.coDen ? 'có' : 'không'}; đèn chớp ${M.coChop ? 'có' : 'không'}${kn.zoom ? `; zoom ${kn.zoom.min}–${kn.zoom.max}` : ''}`);
+  thongSoMay();
   M.khoaTruoc = M.khoaHien = null; M.dem = 0; M.dat = false;
   $('mayAnh').hidden = false; $('mayAnh').scrollIntoView({ behavior: 'smooth' }); M.chay = true; nutChupNhan(); vongXem();
 }
-function tatMay() { M.chay = false; if (M.stream) M.stream.getTracks().forEach(t => t.stop()); M.stream = null; $('mayAnh').hidden = true; }
+function tatMay() { M.chay = false; M.den = false; if (M.stream) M.stream.getTracks().forEach(t => t.stop()); M.stream = null; $('mayAnh').hidden = true; }
 function nutChupNhan() { $('nutChup').textContent = S.T ? 'Chụp ô ' + (S.cur + 1) : 'Chụp cả tờ'; }
 async function chupAnh() {
-  if (M.ic) { try { return await M.ic.takePhoto(M.max ? { imageWidth: M.max.w, imageHeight: M.max.h } : {}); } catch (e) { log('chụp ảnh lớn lỗi (' + e.name + '): lấy khung xem'); } }
+  if (M.ic) { try { const o = M.max ? { imageWidth: M.max.w, imageHeight: M.max.h } : {}; if (M.coChop) o.fillLightMode = M.den ? 'flash' : 'off'; const b = await M.ic.takePhoto(o); if (M.den && M.coDen) M.track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {}); return b; } catch (e) { log('chụp ảnh lớn lỗi (' + e.name + '): lấy khung xem'); } }
   const v = $('vid'); const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0); return await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
 }
 function layKhungXem(dai) {
@@ -383,7 +385,7 @@ function xuLyKhung() {
       const Hi = BV._.nghich3(r.H); const veHinh = (u, v_) => { const [X, Y] = BV._.chieu(S.Hs, u, v_); return BV._.chieu(Hi, X, Y); };
       const [a0, b0, a1, b1] = o.can; const Q = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v_]) => veHinh(u, v_));
       const kq = BV.kiemO(r.H, W, H, S.Hs, [o], +$('kho').value, S.tyLe);
-      const doc = W < H; const anhW = M.max ? (doc ? Math.min(M.max.w, M.max.h) : Math.max(M.max.w, M.max.h)) : W; const dpi = kq.dpi * anhW / W; const can = +$('dpi').value;
+      const doc = W < H, co = M.anhThat || M.max; const anhW = co ? (doc ? Math.min(co.w, co.h) : Math.max(co.w, co.h)) : W; const dpi = kq.dpi * anhW / W; const can = +$('dpi').value;
       const cx = Q.reduce((s_, p) => s_ + p[0], 0) / 4, cy = Q.reduce((s_, p) => s_ + p[1], 0) / 4; const qx = Q.map(p => p[0]), qy = Q.map(p => p[1]);
       const rong = (Math.max(...qx) - Math.min(...qx)) / W, cao = (Math.max(...qy) - Math.min(...qy)) / H, lech = 0.06;
       dat = kq.phu >= 0.95 && dpi >= 0.9 * can;
@@ -400,10 +402,15 @@ function xuLyKhung() {
   // khung cố định giữa hình (đứng yên), xanh khi đạt
   const [fx, fy, fw, fh] = khungCoDinh(phu, ox, oy, vw, vh); x.setLineDash([14 * dpr, 10 * dpr]); x.lineWidth = 3 * dpr; x.strokeStyle = M.dat ? '#00e070' : 'rgba(255,255,255,.9)'; x.strokeRect(fx, fy, fw, fh); x.setLineDash([]);
 }
+function thongSoMay() {
+  const v = $('vid'), co = M.anhThat || M.max;
+  $('ttMay').textContent = `Hình xem ${v.videoWidth} x ${v.videoHeight}; ảnh chụp ${co ? `${co.w} x ${co.h} (${(co.w * co.h / 1e6).toFixed(0)} MP)${M.anhThat ? '' : ', theo máy báo'}` : 'chưa rõ cỡ (biết sau tấm đầu)'}; đèn ${M.coDen ? (M.den ? 'đang bật' : 'tắt') : 'máy không cho trình duyệt bật'}${M.coChop ? ', có đèn chớp khi chụp' : ''}.`;
+}
+$('den').onclick = async () => { if (!M.track || !M.coDen) return; try { await M.track.applyConstraints({ advanced: [{ torch: !M.den }] }); M.den = !M.den; $('den').textContent = M.den ? 'Tắt đèn' : 'Bật đèn'; log('đèn ' + (M.den ? 'bật' : 'tắt')); } catch (e) { log('bật đèn lỗi: ' + e.name); } thongSoMay(); };
 $('batMay').onclick = () => batMay(); $('tatMay').onclick = () => tatMay();
 $('nutChup').onclick = async () => {
   if (!M.chay) return; $('nutChup').disabled = true; const ta = performance.now();
-  try { const blob = await chupAnh(); log(`chụp ${((performance.now() - ta) / 1000).toFixed(1)} s, ${(blob.size / 1e6).toFixed(1)} MB${M.dat ? '' : ' (lúc chụp chưa báo đạt)'}`);
+  try { const blob = await chupAnh(); try { const kt = await kichThuoc(blob); M.anhThat = { w: kt.w, h: kt.h }; thongSoMay(); } catch (e) {} log(`chụp ${((performance.now() - ta) / 1000).toFixed(1)} s, ${(blob.size / 1e6).toFixed(1)} MB${M.anhThat ? `, ${M.anhThat.w}x${M.anhThat.h}` : ''}${M.dat ? '' : ' (lúc chụp chưa báo đạt)'}`);
     if (!S.T) await nhanTong(blob); else await nhanGan([blob], true); }
   catch (e) { log('chụp lỗi: ' + (e.message || e)); }
   $('nutChup').disabled = false; nutChupNhan(); if (M.chay) $('mayAnh').scrollIntoView({ behavior: 'smooth' });
