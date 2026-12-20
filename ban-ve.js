@@ -297,7 +297,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   })();
   if (truongSang) ghi('cân sáng tại chỗ: hệ số (đã gồm hệ số chung) trong vùng mỗi ảnh (5%..95%): ' + truongSang.map((t, k) => { const v = []; const dk = new Uint8Array(nho[k].data); for (let i = 0; i < nL; i += 17) if (dk[4 * i + 3] > 0) v.push(t[1][i]); v.sort((p_, q_) => p_ - q_); return v.length ? v[Math.floor(0.05 * v.length)].toFixed(2) + '..' + v[Math.floor(0.95 * v.length)].toFixed(2) : '-'; }).join(' '));
   // 4.6 nắn cục bộ theo lưới (mỗi ảnh một lưới dịch chuyển trên tờ ra, giải chung bằng điểm khớp giữa các ảnh)
-  const capLuoi = opt.lk === false ? caps : chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi);   // luồng quang học + lưới nắn 64 (21/12): bớt chỗ ghép lệch ở cả 3 bộ ảnh
+  const capLuoi = opt.lk === false ? caps : chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi, { diem: opt.lkDiem, cua: opt.lkCua });   // luồng quang học + lưới nắn 64 (21/12): bớt chỗ ghép lệch ở cả 3 bộ ảnh
   const luoi = opt.luoi === false ? null : giaiLuoi(capLuoi, G, OW, OH, N, opt, ghi);
   // 4.7 nhãn: ảnh có (khoảng cách tới mép, chặn 1/4 cạnh ngắn) x căn(độ nét) lớn nhất; trọng số hoà = nhãn làm mờ (sigma 1 ô thô = 8 điểm ảnh) x chỗ hợp lệ
   const maxNet = new Float32Array(nL); for (let k = 0; k < N; k++) for (let i = 0; i < nL; i++) if (netCho[k][i] > maxNet[i]) maxNet[i] = netCho[k][i];
@@ -441,10 +441,10 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
 // Đo lệch thật ở chỗ hai ảnh chồng nhau (20/12): nắn hai ảnh (bản 2000 px) về tờ ra ở nửa độ phân giải theo phép chiếu đã chỉnh, dò góc trên ảnh a,
 // dò theo luồng quang học (Lucas-Kanade) sang ảnh b, giữ điểm đi-về khớp dưới 0,3 điểm ảnh. Điểm khớp ORB ở bản 2000 px chỉ chính xác khoảng 1-2 điểm ảnh tờ ra,
 // điểm theo luồng quang học chính xác dưới 0,5 và nằm đúng chỗ chồng nhau (chỗ nối). Cặp được dưới 30 điểm thì giữ điểm ORB.
-function chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi) {
+function chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi, opt_lk = {}) {
   const SC = 0.5, out = []; let dem = 0, giu = 0; const Gi = G.map(nghich3);
   const hop = (k) => { const { w, h } = anh[k]; const q = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => chieu(G[k], x, y)); return [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]; };
-  const crit = new cv.TermCriteria(cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 30, 0.01), win = new cv.Size(21, 21);
+  const crit = new cv.TermCriteria(cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 30, 0.01), win = new cv.Size(opt_lk.cua || 15, opt_lk.cua || 15);   // 350 điểm, cửa sổ 15 (21/12): nhanh hơn khoảng 30%, chất lượng như 600/21
   const xam = anh2k.map(t => { const g = new cv.Mat(); cv.cvtColor(t.m, g, cv.COLOR_RGBA2GRAY); const mot = new cv.Mat(g.rows, g.cols, cv.CV_8U, new cv.Scalar(1)); cv.max(g, mot, g); mot.delete(); return g; });   // ảnh xám 2000 px, tối thiểu 1: số 0 chỉ là ngoài ảnh
   for (const c of caps) {
     // vùng đo: hộp bao các điểm khớp ORB của cặp (đúng chỗ chồng thật; hộp bao giao hai ảnh xoay rộng hơn nhiều) nới 64 điểm ảnh, trong giao hai hộp ảnh
@@ -457,7 +457,7 @@ function chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi) {
     // góc: trị riêng nhỏ của ma trận gradient lớn nhất trong từng ô 24 điểm ảnh (rải đều), lấy tối đa 600 ô mạnh nhất
     const ev = new cv.Mat(); cv.cornerMinEigenVal(a.g, ev, 7, 3); const E = ev.data32F, MK = mk.data, ung = []; let emax = 0; for (let i = 0; i < E.length; i++) if (MK[i] && E[i] > emax) emax = E[i];
     const O = 24; for (let y = 0; y + O <= h; y += O) for (let x = 0; x + O <= w; x += O) { let bi = -1, be = 0.02 * emax; for (let yy = y; yy < y + O; yy++) for (let xx = x; xx < x + O; xx++) { const i = yy * w + xx; if (MK[i] && E[i] > be) { be = E[i]; bi = i; } } if (bi >= 0) ung.push([be, bi % w, (bi / w) | 0]); }
-    ev.delete(); mk.delete(); ung.sort((p_, q_) => q_[0] - p_[0]); const chon = ung.slice(0, 600); const p0 = cv.matFromArray(chon.length, 1, cv.CV_32FC2, chon.flatMap(t => [t[1], t[2]]));
+    ev.delete(); mk.delete(); ung.sort((p_, q_) => q_[0] - p_[0]); const chon = ung.slice(0, opt_lk.diem || 350); const p0 = cv.matFromArray(chon.length, 1, cv.CV_32FC2, chon.flatMap(t => [t[1], t[2]]));
     const P = []; if (p0.rows >= 10) {
       const p1 = new cv.Mat(), st = new cv.Mat(), er = new cv.Mat(), pb = new cv.Mat(), st2 = new cv.Mat(), er2 = new cv.Mat();
       cv.calcOpticalFlowPyrLK(a.g, b.g, p0, p1, st, er, win, 3, crit); cv.calcOpticalFlowPyrLK(b.g, a.g, p1, pb, st2, er2, win, 3, crit);

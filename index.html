@@ -158,7 +158,7 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
-const PHIEN_BAN = '21/12/2026 01:47';
+const PHIEN_BAN = '21/12/2026 02:10';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
 { const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
