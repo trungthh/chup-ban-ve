@@ -48,6 +48,14 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 #huong{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px 12px;background:rgba(0,0,0,.62);color:#fff;font-weight:600;font-size:16px;text-align:center}
 #huong.dat{background:rgba(40,120,30,.85)}
 #nutChup{min-width:150px}
+#mayAnh:fullscreen{background:#000;display:flex;flex-direction:column;margin:0;padding:0;width:100vw;height:100vh}
+#mayAnh:fullscreen #khungMay{flex:1 1 auto;min-height:0;border-radius:0}
+#mayAnh:fullscreen #vid{max-height:none;width:100%;height:100%}
+#mayAnh:fullscreen .hang{margin:0!important;padding:8px;justify-content:center;background:#000}
+#mayAnh:fullscreen #ttMay{display:none}
+#mayAnh:fullscreen #nutChup{min-height:58px;font-size:19px;min-width:170px}
+#baoMay{position:absolute;left:8px;right:8px;top:8px;margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,70,60,.92);color:#fff;font-weight:600;font-size:16px;text-align:center}
+#baoMay.loi{background:rgba(170,40,30,.92)}
 #soat{margin-top:12px}
 .chu-giai{display:flex;flex-wrap:wrap;gap:10px;font-size:14px;color:var(--muted);margin:6px 0}
 .chu-giai i{display:inline-block;width:14px;height:14px;border:3px solid;border-radius:3px;vertical-align:-2px;margin-right:4px}
@@ -66,8 +74,8 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 <p class="tt loi" id="canhBaoApp" hidden>Trang đang mở trong ứng dụng (không phải Chrome): nút Chụp có thể chỉ mở bộ sưu tập ảnh và có thể không lưu được PDF. Nên mở trang bằng Chrome: bấm nút chia sẻ hoặc ba chấm của ứng dụng, chọn Mở trong trình duyệt (hoặc chép đường dẫn dán vào Chrome).</p>
 <p class="tt" id="linkNgoai" hidden>Muốn máy ảnh mở ngay trong trang và báo đạt lúc đang ngắm: mở bản này bằng Chrome: <a href="https://trungthh.github.io/chup-ban-ve/">trungthh.github.io/chup-ban-ve</a> (trong claude.ai trang không được dùng máy ảnh trực tiếp).</p>
 <section id="mayAnh" hidden>
-<div id="khungMay"><video id="vid" playsinline muted autoplay></video><canvas id="phu"></canvas><p id="huong">Đang mở máy ảnh…</p></div>
-<div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="den" hidden>Bật đèn</button><button id="tatMay">Tắt máy ảnh</button></div>
+<div id="khungMay"><video id="vid" playsinline muted autoplay></video><canvas id="phu"></canvas><p id="baoMay" hidden></p><p id="huong">Đang mở máy ảnh…</p></div>
+<div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="den" hidden>Bật đèn</button><button id="xoayMH" hidden>Xoay màn hình (đang dọc)</button><button id="toanMH" hidden>Toàn màn hình</button><button id="tatMay">Tắt máy ảnh</button></div>
 <p class="hd" id="ttMay"></p>
 </section>
 <section id="b1">
@@ -119,12 +127,15 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 <label class="hang"><input type="checkbox" id="hienSoat" checked style="width:22px;height:22px"> Hiện khung các chỗ cần soát trên ảnh xem trước (bản PDF, JPG không có khung)</label>
 <div class="chu-giai"><span><i style="border-color:#e5322d"></i>ghép lệch</span><span><i style="border-color:#c026d3"></i>hai ảnh không khớp</span><span><i style="border-color:#2563eb"></i>mờ</span><span><i style="border-color:#6b7280"></i>chỉ có ảnh cả tờ</span></div>
 <div id="dsSoat"></div>
+<div class="hang"><button id="chepNK2">Chép nhật ký để gửi</button></div>
 <canvas id="xemGan" width="10" height="10" hidden aria-label="Xem gần chỗ cần soát"></canvas>
 </div>
 </section>
 
 <section>
 <h2>Thời gian, nhật ký</h2>
+<div class="hang"><button id="chepNK">Chép nhật ký để gửi (lưới, ảnh, chỗ cần soát, nhật ký)</button></div>
+<p class="hd" id="ttChep" hidden></p><textarea id="vanChep" hidden readonly style="width:100%;height:220px;font:12px/1.4 ui-monospace,monospace"></textarea>
 <pre id="log"></pre>
 </section>
 </main>
@@ -146,8 +157,9 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
+const PHIEN_BAN = '20/12/2026 23:40';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
-{ const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
+{ const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
 /* ---- đọc ảnh ---- */
 async function kichThuoc(file) { const u = URL.createObjectURL(file); const im = new Image(); im.src = u; await im.decode(); const r = { w: im.naturalWidth, h: im.naturalHeight }; URL.revokeObjectURL(u); return r; }
@@ -386,7 +398,7 @@ async function batMay() {
   if (M.ic) { try { const pc = await M.ic.getPhotoCapabilities(); M.coChop = Array.isArray(pc.fillLightMode) && pc.fillLightMode.includes('flash'); } catch (e) {} }
   log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}; đèn ${M.coDen ? 'có' : 'không'}; đèn chớp ${M.coChop ? 'có' : 'không'}${kn.zoom ? `; zoom ${kn.zoom.min}–${kn.zoom.max}` : ''}`);
   thongSoMay();
-  M.khoaTruoc = M.khoaHien = null; M.dem = 0; M.dat = false;
+  M.khoaTruoc = M.khoaHien = null; M.dem = 0; M.dat = false; M.gocXem = 0; M.vetMay = null; $('toanMH').hidden = !coToanMH;
   $('mayAnh').hidden = false; $('mayAnh').scrollIntoView({ behavior: 'smooth' }); M.chay = true; nutChupNhan(); vongXem();
 }
 function tatMay() { M.chay = false; M.den = false; if (M.stream) M.stream.getTracks().forEach(t => t.stop()); M.stream = null; $('mayAnh').hidden = true; }
@@ -406,7 +418,7 @@ async function vongXem() {
   setTimeout(vongXem, Math.max(120, 350 - M.ms));
 }
 function khungCoDinh(phu, ox, oy, vw, vh) {   // khung cố định giữa hình, đúng tỷ lệ ô (cả phần chồng), chiếm khoảng 88% hình
-  let tl = 0.75; if (S.T && S.o.length) { const kho = +$('kho').value, dai = kho, ngan = kho / Math.SQRT2; const rongMm = S.tyLe >= 1 ? dai : ngan, caoMm = S.tyLe >= 1 ? ngan : dai; tl = (rongMm / S.cot) / (caoMm / S.hang); }
+  let tl = 0.75; if (S.T && S.o.length) { const kho = +$('kho').value, dai = kho, ngan = kho / Math.SQRT2; const rongMm = S.tyLe >= 1 ? dai : ngan, caoMm = S.tyLe >= 1 ? ngan : dai; tl = (rongMm / S.cot) / (caoMm / S.hang); if (M.gocXem & 1) tl = 1 / tl; }   // máy cầm xoay 90 độ so với lúc chụp cả tờ: ô hiện nằm ngang thành dọc
   let w = 0.88 * vw, h = w / tl; if (h > 0.88 * vh) { h = 0.88 * vh; w = h * tl; }
   return [ox + (vw - w) / 2, oy + (vh - h) / 2, w, h];
 }
@@ -423,9 +435,11 @@ function xuLyKhung() {
     const { mat, W, H } = layKhungXem(960); const o = S.o[S.cur];
     const P = oToPoly(o.can).map(p => [p[0] / tlVe, p[1] / tlVe]); const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = 0.8 * (x1 - x0), dy = 0.8 * (y1 - y0);
     const r = BV.datAnh(cv, S.T, mat, 1, { vung: [x0 - dx, y0 - dy, x1 + dx, y1 + dy], diemGan: 1500 }); mat.delete();
-    if (r.loi) { M.xemCuoi = null; khoa = 'lac'; huong = `Chưa nhận ra chỗ này: đưa máy tới ô ${o.so} (xem ô số ${o.so} trên ảnh cả tờ bên dưới), giữ yên`; }
+    if (r.loi) { M.xemCuoi = null; M.vetMay = null; khoa = 'lac'; huong = `Chưa nhận ra chỗ này: đưa máy tới ô ${o.so} (xem ô số ${o.so} trên ảnh cả tờ bên dưới), giữ yên`; }
     else {
       const Hi = BV._.nghich3(r.H); const veHinh = (u, v_) => { const [X, Y] = BV._.chieu(S.Hs, u, v_); return BV._.chieu(Hi, X, Y); };
+      { const [X0, Y0] = BV._.chieu(S.Hs, 0.5, 0.5), p0 = BV._.chieu(Hi, X0, Y0), p1 = BV._.chieu(Hi, X0 + 20, Y0); M.gocXem = ((Math.round(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) / (Math.PI / 2)) % 4) + 4) % 4;   // ảnh cả tờ xoay mấy lần 90 độ (theo chiều kim đồng hồ) thì cùng chiều hình máy ảnh
+        M.vetMay = [[0, 0], [W, 0], [W, H], [0, H]].map(([a, b]) => BV._.chieu(r.H, a, b).map(t => t * tlVe)); }
       const [a0, b0, a1, b1] = o.can; const Q = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v_]) => veHinh(u, v_));
       const kq = BV.kiemO(r.H, W, H, S.Hs, [o], +$('kho').value, S.tyLe);
       const kx = tiLeXem(), dpiXem = kq.dpi * v.videoWidth / W; const dpi = kx ? dpiXem * kx : kq.dpi; const can = +$('dpi').value; M.xemCuoi = { dpiXem, t: performance.now() };
@@ -444,24 +458,65 @@ function xuLyKhung() {
   if (M.dem >= 2 && khoa !== M.khoaHien) { M.khoaHien = khoa; $('huong').textContent = huong; $('huong').className = dat ? 'dat' : ''; M.dat = dat; }
   // khung cố định giữa hình (đứng yên), xanh khi đạt
   const [fx, fy, fw, fh] = khungCoDinh(phu, ox, oy, vw, vh); x.setLineDash([14 * dpr, 10 * dpr]); x.lineWidth = 3 * dpr; x.strokeStyle = M.dat ? '#00e070' : 'rgba(255,255,255,.9)'; x.strokeRect(fx, fy, fw, fh); x.setLineDash([]);
+  if (S.T) veBanDoNho(x, ox, oy, vw, vh, dpr);
 }
+function veBanDoNho(x, ox, oy, vw, vh, dpr) {   // góc trên trái: ảnh cả tờ + lưới (ô cần chụp viền cam, ô xong tô xanh), xoay cùng chiều hình máy ảnh, khung xanh lam là chỗ máy đang thấy
+  if (!cvs.width) return; const k = M.gocXem || 0, cw = cvs.width, ch = cvs.height, rw = k & 1 ? ch : cw, rh = k & 1 ? cw : ch;
+  const s = 0.5 * Math.min(vw, vh) / Math.max(rw, rh), m = 8 * dpr, w = rw * s, h = rh * s, tx = ox + m, ty = oy + m + ($('baoMay').hidden ? 0 : 56 * dpr);
+  x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(tx - 3 * dpr, ty - 3 * dpr, w + 6 * dpr, h + 6 * dpr);
+  x.save(); x.translate(tx + w / 2, ty + h / 2); x.rotate(k * Math.PI / 2); x.scale(s, s); x.translate(-cw / 2, -ch / 2); x.drawImage(cvs, 0, 0);
+  if (M.vetMay) { x.beginPath(); M.vetMay.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.lineWidth = 3 * dpr / s; x.strokeStyle = '#38bdf8'; x.stroke(); }
+  x.restore();
+}
+function baoNhanh(chu, loi) { const b = $('baoMay'); b.textContent = chu; b.className = loi ? 'loi' : ''; b.hidden = false; clearTimeout(M.hBao); M.hBao = setTimeout(() => { b.hidden = true; }, 3500); }
+/* toàn màn hình khi chụp; xoay màn hình khi cầm máy nằm ngang (trang chỉ khoá được hướng màn hình khi đang toàn màn hình) */
+const coToanMH = !!(document.documentElement.requestFullscreen);
+async function vaoToanMH() { try { await $('mayAnh').requestFullscreen({ navigationUI: 'hide' }); } catch (e) { log('không vào được toàn màn hình: ' + (e.message || e.name)); } }
+const HUONG_MH = [['portrait-primary', 'dọc'], ['landscape-primary', 'ngang'], ['landscape-secondary', 'ngang, đảo chiều']];
+$('toanMH').onclick = () => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : vaoToanMH();
+document.addEventListener('fullscreenchange', () => { const fs = !!document.fullscreenElement; $('toanMH').textContent = fs ? 'Thoát toàn màn hình' : 'Toàn màn hình'; $('xoayMH').hidden = !fs || !(screen.orientation && screen.orientation.lock); if (!fs) { M.huongMH = 0; $('xoayMH').textContent = 'Xoay màn hình (đang dọc)'; } log(fs ? 'vào toàn màn hình' : 'thoát toàn màn hình'); });
+$('xoayMH').onclick = async () => { const i = ((M.huongMH || 0) + 1) % HUONG_MH.length;
+  try { await screen.orientation.lock(HUONG_MH[i][0]); M.huongMH = i; $('xoayMH').textContent = `Xoay màn hình (đang ${HUONG_MH[i][1]})`; log('khoá màn hình ' + HUONG_MH[i][0]); }
+  catch (e) { baoNhanh('Máy không cho trang xoay màn hình (' + (e.name || e) + '): bật Tự động xoay của điện thoại rồi xoay máy.', true); log('xoay màn hình lỗi: ' + (e.message || e.name)); } };
 function thongSoMay() {
   const v = $('vid'), co = M.anhThat || M.max, c = coAnhTheoXem(), vt = vungThay();
   const thay = c && vt && vt.w * vt.h < 0.97 * c.w * c.h ? `, màn hình thấy phần giữa ${vt.w} x ${vt.h} (${(vt.w * vt.h / 1e6).toFixed(0)} MP)` : '';
   $('ttMay').textContent = `Hình xem ${v.videoWidth} x ${v.videoHeight}; ảnh chụp ${co ? `${co.w} x ${co.h} (${(co.w * co.h / 1e6).toFixed(0)} MP)${M.anhThat ? '' : ', theo máy báo'}${thay}` : 'chưa rõ cỡ (biết sau tấm đầu)'}; đèn ${M.coDen ? (M.den ? 'đang bật' : 'tắt') : 'máy không cho trình duyệt bật'}${M.coChop ? ', có đèn chớp khi chụp' : ''}.`;
 }
 $('den').onclick = async () => { if (!M.track || !M.coDen) return; try { await M.track.applyConstraints({ advanced: [{ torch: !M.den }] }); M.den = !M.den; $('den').textContent = M.den ? 'Tắt đèn' : 'Bật đèn'; log('đèn ' + (M.den ? 'bật' : 'tắt')); } catch (e) { log('bật đèn lỗi: ' + e.name); } thongSoMay(); };
-$('batMay').onclick = () => batMay(); $('tatMay').onclick = () => tatMay();
+$('batMay').onclick = () => { if (coToanMH) vaoToanMH(); batMay(); }; $('tatMay').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); tatMay(); };
 $('nutChup').onclick = async () => {
-  if (!M.chay) return; $('nutChup').disabled = true; const ta = performance.now();
+  if (!M.chay) return; $('nutChup').disabled = true; const ta = performance.now(), laTong = !S.T;
   const xemMoi = S.T && M.xemCuoi && ta - M.xemCuoi.t < 1500 ? M.xemCuoi : null, datLucBam = M.dat;   // hình xem ngay trước lúc bấm, để so dpi lúc ngắm với ảnh chụp
   try { const blob = await chupAnh(); try { const kt = await kichThuoc(blob); M.anhThat = { w: kt.w, h: kt.h }; thongSoMay(); } catch (e) {} log(`chụp ${((performance.now() - ta) / 1000).toFixed(1)} s, ${(blob.size / 1e6).toFixed(1)} MB${M.anhThat ? `, ${M.anhThat.w}x${M.anhThat.h}` : ''}${M.dat ? '' : ' (lúc chụp chưa báo đạt)'}`);
-    if (!S.T) await nhanTong(blob, { tuMay: true });
+    if (!S.T) { await nhanTong(blob, { tuMay: true }); baoNhanh($('trangThai').textContent, !S.T); }
     else { const n0 = S.anh.length; await nhanGan([blob], true); const a = S.anh[S.anh.length - 1];
       if (xemMoi && S.anh.length > n0 && a.H) { const dXem = xemMoi.dpiXem * tiLeXem(); log(`ô ${a.o}: lúc ngắm ước ${dXem.toFixed(0)} dpi, ảnh chụp đo ${a.dpi.toFixed(0)} dpi`); if (datLucBam) hieuChinh(a.dpi / xemMoi.dpiXem, 'ảnh ô ' + a.o); } } }
-  catch (e) { log('chụp lỗi: ' + (e.message || e)); }
+  catch (e) { log('chụp lỗi: ' + (e.message || e)); baoNhanh('Chụp lỗi: ' + (e.message || e), true); }
+  if (!laTong && !$('tt').hidden) baoNhanh($('tt').textContent + (document.fullscreenElement && /Đã đủ/.test($('tt').textContent) ? ' (thoát toàn màn hình để ghép)' : ''), $('tt').classList.contains('loi'));
   $('nutChup').disabled = false; nutChupNhan(); if (M.chay) $('mayAnh').scrollIntoView({ behavior: 'smooth' });
 };
+/* ---- chép nhật ký để gửi (dán vào chat khi báo lỗi, thử) ---- */
+function baoCao() {
+  const kho = $('kho').selectedOptions[0].text, L = [];
+  L.push(`Chụp bản vẽ khổ lớn, bản trang ${PHIEN_BAN}; ${location.href.split('?')[0]}`);
+  L.push(`Khổ ${kho} (${$('kho').value} mm), ${$('dpi').value} dpi; lưới ${S.hang} hàng x ${S.cot} cột; ô đánh số ${S.tyLe < 1 ? 'theo bản vẽ nằm ngang (trên ảnh dọc: phải sang trái, hết hàng xuống)' : 'từ trên xuống, hết cột sang phải'}`);
+  if (S.file) L.push(`Ảnh cả tờ ${S.W}x${S.H} (đã thu), tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}`);
+  if ($('ttMay').textContent) L.push('Máy ảnh: ' + $('ttMay').textContent);
+  L.push(`Ảnh gần: ${S.anh.length}`); S.anh.forEach((a, i) => L.push(`  ${i + 1}. ${a.H ? 'ô ' + a.o + (a.dat ? ' đạt' : ' chưa đạt') + `, phủ ${(100 * a.phu).toFixed(0)}%, ${a.dpi.toFixed(0)} dpi, nét ${a.net.toFixed(0)}` : 'không đặt được'}, ${a.w}x${a.h}${a.file && a.file.name ? ', ' + a.file.name : ''}${(a.loi || []).length ? ' · ' + a.loi.join('; ') : ''}`));
+  const con = S.o.filter(o => !S.anh.some(a => a.o === o.so && a.dat)).map(o => o.so); if (S.o.length) L.push('Ô chưa đạt: ' + (con.join(', ') || 'không'));
+  if (S.kq) { const k = S.kq; L.push(`Bản ra ${k.OW}x${k.OH}; xoay ${S.xoay % 4} lần 90 độ`); if ($('ttSoat').textContent) L.push('Chỗ cần soát: ' + $('ttSoat').textContent);
+    (k.soat || []).forEach((v, i) => L.push(`  ${i + 1}. ${v.loai} x ${v.x} y ${v.y} rộng ${v.w} cao ${v.h}${v.lech != null ? ' lệch ' + v.lech : ''}`)); }
+  L.push('--- Nhật ký ---', $('log').textContent.trimEnd()); return L.join('\n');
+}
+async function chepNK() {
+  const t = baoCao(); let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {}
+  if (!ok) { const ta = $('vanChep'); ta.value = t; ta.hidden = false; ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch (e) {} }
+  $('ttChep').hidden = false; $('ttChep').textContent = ok ? `Đã chép ${t.length} ký tự: dán vào chat để gửi.` : 'Máy không cho chép tự động: chạm giữ ô chữ bên dưới, chọn tất cả rồi chép.';
+  if (!ok) $('vanChep').hidden = false; $('ttChep').scrollIntoView({ behavior: 'smooth', block: 'center' }); log('chép nhật ký: ' + (ok ? 'đã chép' : 'hiện ô chữ để chép tay') + ', ' + t.length + ' ký tự');
+}
+$('chepNK').onclick = chepNK; $('chepNK2').onclick = chepNK;
 /* ---- chia sẻ PDF (ngoài claude.ai, trình duyệt có Web Share) ---- */
 async function taoPdfBlob() { const jpg = new Uint8Array(await S.jpg.blob.arrayBuffer()); const D = +$('kho').value; const [wmm, hmm] = S.jpg.W >= S.jpg.H ? [D, D * S.jpg.H / S.jpg.W] : [D * S.jpg.W / S.jpg.H, D]; return new Blob(BV.taoPdf(jpg, S.jpg.W, S.jpg.H, wmm, hmm), { type: 'application/pdf' }); }
 $('chiaSe').onclick = async () => { if (!S.jpg) return; try { const f = new File([await taoPdfBlob()], tenTep() + '.pdf', { type: 'application/pdf' }); await navigator.share({ files: [f], title: tenTep() }); } catch (e) { if (e.name !== 'AbortError') $('ttGhep').textContent = 'Không chia sẻ được: ' + (e.message || e.name); } };
