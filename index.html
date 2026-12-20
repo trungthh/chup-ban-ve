@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chụp bản vẽ khổ lớn</title>
 <meta name="robots" content="noindex">
-<meta name="claude:search" content="Công cụ chụp bản vẽ khổ lớn bằng điện thoại: chụp một ảnh cả tờ, trang tìm khung bản vẽ và chia ô, rồi hướng dẫn chụp gần từng ô, kiểm ngay ảnh có phủ đủ ô, đủ nét, đủ độ phân giải. Xong thì ghép ngay trên máy thành một ảnh scan và PDF. Giống một máy quét khổ lớn dạng ứng dụng, dải xanh đậm phía trên, ảnh tờ có lưới ô đánh số.">
+<meta name="claude:search" content="Công cụ chụp bản vẽ khổ lớn bằng điện thoại: chụp một ảnh cả tờ, trang tìm khung bản vẽ và chia ô, rồi hướng dẫn chụp gần từng ô, kiểm ngay ảnh có phủ đủ ô, đủ nét, đủ độ phân giải. Xong thì ghép ngay trên máy thành một ảnh scan và PDF, và khoanh các chỗ cần soát (ghép lệch, mờ) kèm ảnh cắt nhỏ để kiểm. Giống một máy quét khổ lớn dạng ứng dụng, dải xanh đậm phía trên, ảnh tờ có lưới ô đánh số.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1512);--ink:light-dark(#0d1f1a,#e8f1ec);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--muted:light-dark(#4d615b,#9db3aa);--line:light-dark(#d7e2dd,#24352f);--card:light-dark(#f4f8f6,#12201b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -48,6 +48,13 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 #huong{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px 12px;background:rgba(0,0,0,.62);color:#fff;font-weight:600;font-size:16px;text-align:center}
 #huong.dat{background:rgba(40,120,30,.85)}
 #nutChup{min-width:150px}
+#soat{margin-top:12px}
+.chu-giai{display:flex;flex-wrap:wrap;gap:10px;font-size:14px;color:var(--muted);margin:6px 0}
+.chu-giai i{display:inline-block;width:14px;height:14px;border:3px solid;border-radius:3px;vertical-align:-2px;margin-right:4px}
+#dsSoat{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+#dsSoat button{padding:4px;min-height:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;font-weight:500;font-size:13px;text-align:left;background:var(--card)}
+#dsSoat canvas{width:100%;border-radius:6px;background:#fff}
+#xemGan{width:100%;border-radius:10px;border:1px solid var(--line);background:#fff;margin-top:8px}
 </style>
 </head>
 <body>
@@ -104,6 +111,14 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 <button class="chinh" id="taiPdf" disabled>Tải PDF</button>
 <button id="taiJpg" disabled>Tải JPG</button>
 <button id="chiaSe" hidden>Chia sẻ PDF (Drive, Zalo…)</button>
+</div>
+<div id="soat" hidden>
+<h2>Chỗ cần soát</h2>
+<p class="hd" id="ttSoat"></p>
+<label class="hang"><input type="checkbox" id="hienSoat" checked style="width:22px;height:22px"> Hiện khung các chỗ cần soát trên ảnh xem trước (bản PDF, JPG không có khung)</label>
+<div class="chu-giai"><span><i style="border-color:#e5322d"></i>ghép lệch</span><span><i style="border-color:#c026d3"></i>hai ảnh không khớp</span><span><i style="border-color:#2563eb"></i>mờ</span><span><i style="border-color:#6b7280"></i>chỉ có ảnh cả tờ</span></div>
+<div id="dsSoat"></div>
+<canvas id="xemGan" width="10" height="10" hidden aria-label="Xem gần chỗ cần soát"></canvas>
 </div>
 </section>
 
@@ -253,12 +268,34 @@ function xoayAnh(out, W, H, q) {   // q: số lần xoay 90 độ ngược chi�
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let X, Y; if (q === 1) { X = y; Y = W - 1 - x; } else if (q === 2) { X = W - 1 - x; Y = H - 1 - y; } else { X = H - 1 - y; Y = x; } dst[Y * W2 + X] = src[y * W + x]; }
   return { d: new Uint8ClampedArray(dst.buffer), W: W2, H: H2 };
 }
+const MAU_SOAT = { lech: '#e5322d', khac: '#c026d3', mo: '#2563eb', tong: '#6b7280' }, TEN_SOAT = { lech: 'Ghép lệch', khac: 'Hai ảnh không khớp', mo: 'Mờ', tong: 'Chỉ có ảnh cả tờ' };
+function xoayHop(v, W, H, q) {   // khung (x, y, w, h) trên ảnh ra chưa xoay -> sau q lần xoay 90 độ ngược chiều kim đồng hồ
+  q = ((q % 4) + 4) % 4; if (q === 0) return { x: v.x, y: v.y, w: v.w, h: v.h }; if (q === 1) return { x: v.y, y: W - (v.x + v.w), w: v.h, h: v.w };
+  if (q === 2) return { x: W - (v.x + v.w), y: H - (v.y + v.h), w: v.w, h: v.h }; return { x: H - (v.y + v.h), y: v.x, w: v.h, h: v.w };
+}
+function veSoat() {
+  const k = S.kq; if (!k || !S.canFull) return; const ds = (k.soat || []).slice().sort((a, b) => ['lech', 'khac', 'mo', 'tong'].indexOf(a.loai) - ['lech', 'khac', 'mo', 'tong'].indexOf(b.loai));
+  const xem = $('xem'), x = xem.getContext('2d'), tl = xem.width / S.canFull.width; x.drawImage(S.anhXem, 0, 0);
+  if ($('hienSoat').checked) for (const v of ds) { const r = xoayHop(v, k.OW, k.OH, S.xoay); x.strokeStyle = MAU_SOAT[v.loai]; x.lineWidth = Math.max(2, xem.width / 400); x.strokeRect(r.x * tl, r.y * tl, r.w * tl, r.h * tl); }
+  const dem = (t) => ds.filter(v => v.loai === t).length;
+  $('ttSoat').textContent = ds.length ? `${dem('lech')} chỗ ghép lệch, ${dem('khac')} chỗ hai ảnh không khớp, ${dem('mo')} chỗ mờ, ${dem('tong')} chỗ chỉ có ảnh cả tờ. Bấm vào ảnh nhỏ để xem gần; chỗ nào sai thì chụp lại ô đó rồi ghép lại.` : 'Không thấy chỗ nào cần soát.';
+  $('soat').hidden = false; const box = $('dsSoat'); box.textContent = '';
+  ds.slice(0, 30).forEach((v, i) => { const r = xoayHop(v, k.OW, k.OH, S.xoay), m = 60; const sx = Math.max(0, r.x - m), sy = Math.max(0, r.y - m), sw = Math.min(S.canFull.width - sx, r.w + 2 * m), sh = Math.min(S.canFull.height - sy, r.h + 2 * m);
+    const b = document.createElement('button'); const c = document.createElement('canvas'); const t = Math.min(1, 300 / sw); c.width = Math.max(1, Math.round(sw * t)); c.height = Math.max(1, Math.round(sh * t));
+    const cx = c.getContext('2d'); cx.drawImage(S.canFull, sx, sy, sw, sh, 0, 0, c.width, c.height); cx.strokeStyle = MAU_SOAT[v.loai]; cx.lineWidth = 2; cx.strokeRect((r.x - sx) * t, (r.y - sy) * t, r.w * t, r.h * t);
+    const nhan = document.createElement('span'); nhan.textContent = `${i + 1}. ${TEN_SOAT[v.loai]}${v.lech ? ` (~${Math.round(v.lech)} điểm ảnh)` : ''}`; b.append(c, nhan);
+    b.onclick = () => { const z = $('xemGan'), m2 = 160; const zx = Math.max(0, r.x - m2), zy = Math.max(0, r.y - m2), zw = Math.min(S.canFull.width - zx, r.w + 2 * m2), zh = Math.min(S.canFull.height - zy, r.h + 2 * m2);
+      const tz = Math.min(1.5, 1200 / zw); z.width = Math.round(zw * tz); z.height = Math.round(zh * tz); const zc = z.getContext('2d'); zc.imageSmoothingQuality = 'high'; zc.drawImage(S.canFull, zx, zy, zw, zh, 0, 0, z.width, z.height);
+      zc.strokeStyle = MAU_SOAT[v.loai]; zc.lineWidth = 2; zc.strokeRect((r.x - zx) * tz, (r.y - zy) * tz, r.w * tz, r.h * tz); z.hidden = false; z.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    box.appendChild(b); });
+}
+$('hienSoat').onchange = () => veSoat();
 async function xuat() {
   const ta = performance.now(); const k = S.kq; const r = xoayAnh(k.out, k.OW, k.OH, S.xoay);
   const c = new OffscreenCanvas(r.W, r.H); c.getContext('2d').putImageData(new ImageData(r.d, r.W, r.H), 0, 0);
   const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }); S.jpg = { blob, W: r.W, H: r.H };
   const xem = $('xem'); const tl = Math.min(1, 1400 / r.W); xem.width = Math.round(r.W * tl); xem.height = Math.round(r.H * tl);
-  const bm = await createImageBitmap(c, { resizeWidth: xem.width, resizeHeight: xem.height, resizeQuality: 'high' }); xem.getContext('2d').drawImage(bm, 0, 0); bm.close();
+  if (S.anhXem && S.anhXem.close) S.anhXem.close(); S.anhXem = await createImageBitmap(c, { resizeWidth: xem.width, resizeHeight: xem.height, resizeQuality: 'high' }); S.canFull = c; veSoat();
   $('taiPdf').disabled = $('taiJpg').disabled = false; try { $('chiaSe').hidden = window.claude || !navigator.canShare || !navigator.canShare({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { $('chiaSe').hidden = true; } log(`xuất JPG ${r.W}x${r.H}, ${(blob.size / 1e6).toFixed(1)} MB: ${((performance.now() - ta) / 1000).toFixed(1)} s`);
 }
 $('nutGhep').onclick = async () => {
