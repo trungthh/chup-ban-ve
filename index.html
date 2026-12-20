@@ -98,6 +98,7 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 </div>
 <div id="tt" class="tt" hidden></div>
 <div id="ds"></div>
+<div class="hang"><button id="luuGoc" hidden>Lưu ảnh gốc đã chụp (.zip)</button></div>
 <button class="chinh" id="nutGhep" disabled>3. Ghép thành bản scan</button>
 </section>
 
@@ -210,7 +211,7 @@ async function nhanTong(file, opt = {}) {   // opt.tuMay: chụp bằng máy ả
     S.tyLe = BV.tyLeThat(S.khung, 0.75 * Math.max(S.W, S.H), S.W / 2, S.H / 2); S.Hs = BV.phepToTong(cv, S.khung);
     const vt = opt.tuMay ? vungThay() : null;   // chụp trong trang: chia ô theo phần ảnh thấy trên màn hình (người dùng căn ô theo màn hình)
     S.anhMau = vt || (M.max ? { w: M.max.w, h: M.max.h } : null); S.daChinhLuoi = !!S.anhMau; const g = luoiGoiY(); S.T = BV.chuanBiTong(cv, S.mat); S.anh = []; S.cur = 0; $('ds').innerHTML = ''; $('tt').hidden = true;
-    $('b2').hidden = false; chuanBiNen(); datLuoi(g.hang, g.cot);
+    $('b2').hidden = false; $('luuGoc').hidden = false; chuanBiNen(); datLuoi(g.hang, g.cot);
     log(`ảnh cả tờ ${w}x${h}: tìm khung, chuẩn bị ${((performance.now() - ta) / 1000).toFixed(1)} s; tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}; lưới ${S.hang}x${S.cot}${vt ? ` (theo phần thấy trên màn hình ${vt.w}x${vt.h})` : ''}`);
     $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Chia ${S.hang} x ${S.cot} = ${S.o.length} ô${S.anhMau ? ` (${vt ? 'màn hình máy ảnh thấy' : 'máy chụp'} ${(S.anhMau.w * S.anhMau.h / 1e6).toFixed(0)} MP, mỗi ô đủ ${$('dpi').value} dpi)` : ''}. Ô đánh số từ trên xuống, hết cột thì sang cột bên phải.`;
     $('b2').scrollIntoView({ behavior: 'smooth' });
@@ -329,6 +330,29 @@ const tai = async (blob, ten) => {
 const tenTep = () => 'ban-ve-' + new Date().toLocaleDateString('sv').replace(/-/g, '');
 $('taiJpg').onclick = () => S.jpg && tai(S.jpg.blob, tenTep() + '.jpg');
 $('taiPdf').onclick = async () => { if (S.jpg) tai(await taoPdfBlob(), tenTep() + '.pdf'); };
+// lưu ảnh gốc (ảnh cả tờ + mọi ảnh gần, kể cả ảnh chụp trong trang vốn không nằm trong thư viện ảnh) thành một tệp zip không nén
+function taoZip(tep) {   // tep: [{ ten, data: Uint8Array }]
+  const bang = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; bang[n] = c >>> 0; }
+  const crc = (d) => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = bang[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const t = new Date(), ngay = ((t.getFullYear() - 1980) << 9) | ((t.getMonth() + 1) << 5) | t.getDate(), gio = (t.getHours() << 11) | (t.getMinutes() << 5) | (t.getSeconds() >> 1);
+  const enc = new TextEncoder(), phan = [], muc = []; let off = 0;
+  for (const f of tep) {
+    const ten = enc.encode(f.ten), c = crc(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)); [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, gio, 2], [12, ngay, 2], [14, c, 4], [18, n, 4], [22, n, 4], [26, ten.length, 2], [28, 0, 2]].forEach(([o, v, b]) => b === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const m = new DataView(new ArrayBuffer(46)); [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, gio, 2], [14, ngay, 2], [16, c, 4], [20, n, 4], [24, n, 4], [28, ten.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, b]) => b === 4 ? m.setUint32(o, v, true) : m.setUint16(o, v, true));
+    phan.push(h.buffer, ten, f.data); muc.push(m.buffer, ten); off += 30 + ten.length + n;
+  }
+  const cd = muc.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, tep.length, true); e.setUint16(10, tep.length, true); e.setUint32(12, cd, true); e.setUint32(16, off, true);
+  return new Blob([...phan, ...muc, e.buffer], { type: 'application/zip' });
+}
+$('luuGoc').onclick = async () => {
+  if (!S.file) return; $('luuGoc').disabled = true; const ta = performance.now();
+  const ds = [{ ten: '00-ca-to' + (S.file.name ? '-' + S.file.name : '.jpg'), f: S.file }, ...S.anh.map((a, i) => ({ ten: `${String(i + 1).padStart(2, '0')}-${a.H ? 'o' + a.o : 'khong-dat-duoc'}${a.file.name ? '-' + a.file.name : '.jpg'}`, f: a.file }))];
+  try { const tep = []; for (const x of ds) tep.push({ ten: x.ten.replace(/[^\w.-]/g, '_'), data: new Uint8Array(await x.f.arrayBuffer()) });
+    const z = taoZip(tep); log(`lưu ảnh gốc: ${tep.length} ảnh, ${(z.size / 1e6).toFixed(1)} MB, ${((performance.now() - ta) / 1000).toFixed(1)} s`); await tai(z, tenTep() + '-anh-goc.zip'); }
+  catch (e) { log('lưu ảnh gốc lỗi: ' + (e.message || e)); }
+  $('luuGoc').disabled = false;
+};
 /* ---- máy ảnh trực tiếp (ngoài claude.ai): xem trực tiếp, báo đạt lúc ngắm, chụp ở mức ảnh lớn nhất ---- */
 const M = { stream: null, ic: null, max: null, chay: false, ban: false, ms: 0, can: null, dat: false, kXem: null, mauK: [], xemCuoi: null };
 // Hình xem (thường 16:9) chỉ là phần giữa của ảnh chụp (4:3): A55 xem 1080x1920, ảnh 3000x4000 -> màn hình thấy 2250x4000 của ảnh,
