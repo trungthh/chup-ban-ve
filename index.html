@@ -54,6 +54,7 @@ pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-ra
 #mayAnh:fullscreen .hang{margin:0!important;padding:8px;justify-content:center;background:#000}
 #mayAnh:fullscreen #ttMay{display:none}
 #mayAnh:fullscreen #nutChup{min-height:58px;font-size:19px;min-width:170px}
+@media (orientation:landscape){#mayAnh:fullscreen #huong{font-size:14px;padding:6px 10px;background:rgba(0,0,0,.5)}}
 #baoMay{position:absolute;left:8px;right:8px;top:8px;margin:0;padding:10px 12px;border-radius:10px;background:rgba(0,70,60,.92);color:#fff;font-weight:600;font-size:16px;text-align:center}
 #baoMay.loi{background:rgba(170,40,30,.92)}
 #soat{margin-top:12px}
@@ -157,7 +158,7 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
-const PHIEN_BAN = '20/12/2026 23:54';
+const PHIEN_BAN = '21/12/2026 00:09';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
 { const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
@@ -418,7 +419,7 @@ async function vongXem() {
   setTimeout(vongXem, Math.max(120, 350 - M.ms));
 }
 function khungCoDinh(phu, ox, oy, vw, vh) {   // khung cố định giữa hình, đúng tỷ lệ ô (cả phần chồng), chiếm khoảng 88% hình
-  let tl = 0.75; if (S.T && S.o.length) { const kho = +$('kho').value, dai = kho, ngan = kho / Math.SQRT2; const rongMm = S.tyLe >= 1 ? dai : ngan, caoMm = S.tyLe >= 1 ? ngan : dai; tl = (rongMm / S.cot) / (caoMm / S.hang); if (M.gocXem & 1) tl = 1 / tl; }   // máy cầm xoay 90 độ so với lúc chụp cả tờ: ô hiện nằm ngang thành dọc
+  let tl = vw >= vh ? Math.SQRT2 : 1 / Math.SQRT2; /* chưa có ảnh cả tờ: khung theo khổ giấy, nằm theo chiều dài màn hình */ if (S.T && S.o.length) { const kho = +$('kho').value, dai = kho, ngan = kho / Math.SQRT2; const rongMm = S.tyLe >= 1 ? dai : ngan, caoMm = S.tyLe >= 1 ? ngan : dai; tl = (rongMm / S.cot) / (caoMm / S.hang); if (M.gocXem & 1) tl = 1 / tl; }   // máy cầm xoay 90 độ so với lúc chụp cả tờ: ô hiện nằm ngang thành dọc
   let w = 0.88 * vw, h = w / tl; if (h > 0.88 * vh) { h = 0.88 * vh; w = h * tl; }
   return [ox + (vw - w) / 2, oy + (vh - h) / 2, w, h];
 }
@@ -428,9 +429,9 @@ function xuLyKhung() {
   const tl = Math.min(phu.width / v.videoWidth, phu.height / v.videoHeight), vw = v.videoWidth * tl, vh = v.videoHeight * tl, ox = (phu.width - vw) / 2, oy = (phu.height - vh) / 2;
   let khoa = '', huong = '', dat = false;
   if (!S.T) {
-    const { mat } = layKhungXem(900); const k = BV.timKhung(cv, mat, 900); mat.delete();
+    const { mat } = layKhungXem(1400); const k = BV.timKhung(cv, mat, 1400); mat.delete();   // 900 điểm ảnh hụt khi bản vẽ chỉ chiếm khoảng nửa khung hình (cầm ngang, 21/12): đường khung in mảnh quá
     if (k && k.trongAnh && k.vuong) { khoa = 'dat'; huong = 'Thấy trọn khung bản vẽ: giữ yên rồi bấm Chụp cả tờ'; dat = true; }
-    else { khoa = 'chua'; huong = 'Chưa thấy trọn khung bản vẽ: lùi ra hoặc đứng cao hơn cho thấy đủ 4 góc khung'; }
+    else { khoa = 'chua'; huong = 'Chưa thấy trọn khung bản vẽ: lùi ra hoặc đứng cao hơn cho thấy đủ 4 góc khung (vẫn bấm Chụp cả tờ được, trang tìm lại trên ảnh chụp)'; }
   } else {
     const { mat, W, H } = layKhungXem(960); const o = S.o[S.cur];
     const P = oToPoly(o.can).map(p => [p[0] / tlVe, p[1] / tlVe]); const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = 0.8 * (x1 - x0), dy = 0.8 * (y1 - y0);
