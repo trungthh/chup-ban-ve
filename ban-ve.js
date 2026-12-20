@@ -103,9 +103,9 @@ function chiaO(hang, cot, chong = 0.12) {   // đánh số theo cột: từ trê
   }
   return o;
 }
-// lưới theo mức ảnh thật: mỗi ô (cộng phần chồng 2 x 12% và 12% dư để ngắm) phải nằm trong ảnh gần ở dpi yêu cầu.
+// lưới theo mức ảnh thật: mỗi ô (cộng phần chồng 2 x 12% và 35% dư để ngắm) phải nằm trong ảnh gần ở dpi yêu cầu.
 // anhW, anhH: cỡ ảnh gần (điểm ảnh) theo cùng chiều với ảnh cả tờ (rộng = theo cạnh TL->TR của khung)
-function luoiTheoAnh(kho, tyLe, dpi, anhW, anhH, chong = 0.12, du = 1.12) {
+function luoiTheoAnh(kho, tyLe, dpi, anhW, anhH, chong = 0.12, du = 1.35) {   // du: chừa cho việc căn khung khi cầm tay (thử A55 20/12: 1,12 quá sát, khó đạt dpi)
   const dai = kho, ngan = kho / Math.SQRT2; const rongMm = tyLe >= 1 ? dai : ngan, caoMm = tyLe >= 1 ? ngan : dai;
   const oW = anhW / dpi * 25.4 / ((1 + 2 * chong) * du), oH = anhH / dpi * 25.4 / ((1 + 2 * chong) * du);
   return { hang: Math.max(1, Math.ceil(caoMm * 0.97 / oH)), cot: Math.max(1, Math.ceil(rongMm * 0.97 / oW)) };

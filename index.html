@@ -389,10 +389,10 @@ function xuLyKhung() {
       const cx = Q.reduce((s_, p) => s_ + p[0], 0) / 4, cy = Q.reduce((s_, p) => s_ + p[1], 0) / 4; const qx = Q.map(p => p[0]), qy = Q.map(p => p[1]);
       const rong = (Math.max(...qx) - Math.min(...qx)) / W, cao = (Math.max(...qy) - Math.min(...qy)) / H, lech = 0.06;
       dat = kq.phu >= 0.95 && dpi >= 0.9 * can;
-      if (dat) { khoa = 'dat'; huong = `Đạt: giữ yên rồi bấm Chụp ô ${o.so}`; }
+      if (dat) { khoa = 'dat'; huong = `Đạt (${Math.round(dpi)} dpi): giữ yên rồi bấm Chụp ô ${o.so}`; }
       else if (Math.abs(cx - W / 2) > lech * W || Math.abs(cy - H / 2) > lech * H) { const h_ = []; if (cy - H / 2 < -lech * H) h_.push('lên trên'); if (cy - H / 2 > lech * H) h_.push('xuống dưới'); if (cx - W / 2 < -lech * W) h_.push('sang trái'); if (cx - W / 2 > lech * W) h_.push('sang phải'); khoa = 'dich' + h_.join(); huong = `Ô ${o.so}: đưa máy ${h_.join(', ')}`; }
       else if (rong > 0.97 || cao > 0.97) { khoa = 'xa'; huong = dpi < 1.15 * can ? `Ô ${o.so} lớn hơn khung hình: bấm + thêm hàng/cột bên dưới` : `Ô ${o.so}: lùi máy ra xa hơn một chút`; }
-      else if (dpi < 0.9 * can) { khoa = 'gan'; huong = `Ô ${o.so}: đưa máy lại gần hơn`; }
+      else if (dpi < 0.9 * can) { khoa = 'gan' + Math.round(dpi / 10); huong = `Ô ${o.so}: đưa máy lại gần hơn (đang ${Math.round(dpi)} dpi, cần ${can})`; }
       else { khoa = 'xa2'; huong = `Ô ${o.so}: lùi máy ra một chút`; }
     }
   }
