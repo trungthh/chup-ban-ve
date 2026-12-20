@@ -298,7 +298,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   if (truongSang) ghi('cân sáng tại chỗ: hệ số (đã gồm hệ số chung) trong vùng mỗi ảnh (5%..95%): ' + truongSang.map((t, k) => { const v = []; const dk = new Uint8Array(nho[k].data); for (let i = 0; i < nL; i += 17) if (dk[4 * i + 3] > 0) v.push(t[1][i]); v.sort((p_, q_) => p_ - q_); return v.length ? v[Math.floor(0.05 * v.length)].toFixed(2) + '..' + v[Math.floor(0.95 * v.length)].toFixed(2) : '-'; }).join(' '));
   // 4.6 nắn cục bộ theo lưới (mỗi ảnh một lưới dịch chuyển trên tờ ra, giải chung bằng điểm khớp giữa các ảnh)
   const capLuoi = opt.lk === false ? caps : chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi, { diem: opt.lkDiem, cua: opt.lkCua });   // luồng quang học + lưới nắn 64 (21/12): bớt chỗ ghép lệch ở cả 3 bộ ảnh
-  const luoi = opt.luoi === false ? null : giaiLuoi(capLuoi, G, OW, OH, N, opt, ghi);
+  let luoi = opt.luoi === false ? null : giaiLuoi(capLuoi, G, OW, OH, N, opt, ghi);
   // 4.7 nhãn: ảnh có (khoảng cách tới mép, chặn 1/4 cạnh ngắn) x căn(độ nét) lớn nhất; trọng số hoà = nhãn làm mờ (sigma 1 ô thô = 8 điểm ảnh) x chỗ hợp lệ
   const maxNet = new Float32Array(nL); for (let k = 0; k < N; k++) for (let i = 0; i < nL; i++) if (netCho[k][i] > maxNet[i]) maxNet[i] = netCho[k][i];
   let maxNetSan = 1; { const v = Array.from(maxNet).filter(x => x > 0).sort((p_, q_) => p_ - q_); const san = (v[Math.floor(0.3 * v.length)] || 1) * 0.5; maxNetSan = san; for (let i = 0; i < nL; i++) maxNet[i] = Math.max(maxNet[i], san); for (let k = 0; k < N; k++) for (let i = 0; i < nL; i++) netCho[k][i] = Math.max(netCho[k][i], san * (netCho[k][i] > 0 ? 1 : 0)); }
@@ -320,7 +320,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   let dem = 0; for (let i = 0; i < nL; i++) if (nhan[i] < 0) dem++; ghi(`nhãn xong; chỗ không ảnh gần nào phủ ${(100 * dem / nL).toFixed(1)}% (lấp bằng ảnh tổng thể)`);
   // 4.7b vùng cần soát: (1) chỗ nối lệch / không khớp: so hai ảnh hai bên chỗ nối (bản 2000 px, qua lưới nắn) ở ô 64 điểm ảnh, thử dời +-8 điểm ảnh;
   //       (2) chỉ có ảnh cả tờ trong khung bản vẽ; (3) chỗ có nét mà ảnh được chọn mờ hơn hẳn mặt bằng chung
-  const soat = opt.soat === false ? [] : (() => {
+  const tinhSoat = (luoi, phanHoi) => {
     const B = 64, SC = 0.5, n = Math.round(B * SC) + 16, c0 = 8, cw = n - 16, SH = 4;   // miếng 48x48 ở nửa độ phân giải tờ ra, vùng giữa 32x32, dời +-4 (= +-8 điểm ảnh tờ ra)
     const mieng = (k, X0, Y0) => {   // ảnh k lấy mẫu vào miếng quanh ô (X0, Y0) của tờ ra, xám; null nếu có điểm ngoài ảnh
       const t = anh2k[k], Hi = nghich3(G[k]); const mx = new cv.Mat(n, n, cv.CV_32F), my = new cv.Mat(n, n, cv.CV_32F); const fx = mx.data32F, fy = my.data32F;
@@ -347,8 +347,9 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
       // tinh chỉnh dưới 1 điểm ảnh (parabol theo từng trục quanh đỉnh)
       let fdx = bdx, fdy = bdy; if (Math.abs(bdx) < SH && Math.abs(bdy) < SH) { const c_ = nb, l_ = ncc(pa, pb, bdx - 1, bdy), r_ = ncc(pa, pb, bdx + 1, bdy), u_ = ncc(pa, pb, bdx, bdy - 1), d_ = ncc(pa, pb, bdx, bdy + 1);
         const ex = l_ - 2 * c_ + r_, ey = u_ - 2 * c_ + d_; if (ex < 0) fdx += Math.max(-0.5, Math.min(0.5, 0.5 * (l_ - r_) / ex)); if (ey < 0) fdy += Math.max(-0.5, Math.min(0.5, 0.5 * (u_ - d_) / ey)); }
-      const dich = Math.hypot(fdx, fdy) / SC; const i_ = by_ * bwc + bx_; dichDo.push(dich); if (opt.thongKeSoat) opt.thongKeSoat.push([+n0.toFixed(3), +nb.toFixed(3), +dich.toFixed(2), bdx, bdy, X0, Y0]); if (opt.luuMieng && n0 < 0.3 && opt.luuMieng.length < 16) opt.luuMieng.push({ ka, kb, X0, Y0, n0, nb, n, pa: Array.from(pa), pb: Array.from(pb) });
+      const dich = Math.hypot(fdx, fdy) / SC; const i_ = by_ * bwc + bx_; dichDo.push(dich); if (opt.thongKeSoat) opt.thongKeSoat.push([+n0.toFixed(3), +nb.toFixed(3), +dich.toFixed(2), bdx, bdy, X0, Y0, +Math.min(dl(pa), dl(pb)).toFixed(1)]); if (opt.luuMieng && n0 < 0.3 && opt.luuMieng.length < 16) opt.luuMieng.push({ ka, kb, X0, Y0, n0, nb, n, pa: Array.from(pa), pb: Array.from(pb) });
       // lệch thấy được: dời khớp nhất từ 6 điểm ảnh tờ ra (0,75 mm ở 200 dpi) và dời xong khớp hẳn hơn; không khớp: dời cách nào cũng không giống (thường do lệch quá 8 điểm ảnh, mờ khác nhau, bóng, tay)
+      if (phanHoi && nb >= 0.7 && dich >= 2.5 && dich <= 12) phanHoi.push({ ka, kb, X: X0 + B / 2, Y: Y0 + B / 2, sx: fdx / SC, sy: fdy / SC });
       if (nb >= 0.85 && dich >= (opt.lechSoat ?? 8) && nb - n0 >= 0.4 && n0 <= 0.45) { co[i_] = 1; lechBlk[i_] = dich; }   // ngưỡng chặt: đã đối chiếu bằng mắt, ô bị báo phần lớn lệch thấy được
       else if (nb < 0.4 && n0 < 0.4) co[i_] = 2;
     }
@@ -377,7 +378,16 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
     const sx_ = dichDo.slice().sort((p_, q_) => p_ - q_); let nL1 = 0, nL2 = 0; for (const v of co) { if (v === 1) nL1++; if (v === 2) nL2++; }
     ghi(`vùng cần soát: so ${nSo} ô ở chỗ nối (dời khớp nhất trung vị ${(sx_[sx_.length >> 1] || 0).toFixed(1)}, 90% ${(sx_[Math.floor(0.9 * sx_.length)] || 0).toFixed(1)} điểm ảnh; ${nL1} ô lệch, ${nL2} ô không khớp); ${demL('lech')} vùng ghép lệch, ${demL('khac')} vùng hai ảnh khác nhau, ${demL('tong')} vùng chỉ có ảnh cả tờ, ${demL('mo')} vùng mờ`);
     return vung;
-  })();
+  };
+  // phản hồi (21/12): đường thẳng dài (khung, đường kẻ) ít góc nên luồng quang học không có điểm, lưới nắn không biết chỗ lệch; chỗ nối nào so được rõ
+  // (khớp nhất từ 0,7, dời 2,5-12 điểm ảnh) thì lấy chính độ dời đó làm điểm khớp thêm (nặng gấp 4), giải lại lưới nắn rồi mới hoà; đường nối giữ nguyên
+  const phanHoi = opt.phanHoi === false || !luoi ? null : [];
+  let soat = opt.soat === false && !phanHoi ? [] : tinhSoat(luoi, phanHoi);
+  if (phanHoi && phanHoi.length) {
+    const them = phanHoi.map(({ ka, kb, X, Y, sx, sy }) => { const da = luoi.dich(ka, X, Y), db = luoi.dich(kb, X + sx, Y + sy); const pa = chieu(Gi[ka], X - da[0], Y - da[1]), pb = chieu(Gi[kb], X + sx - db[0], Y + sy - db[1]); return { a: ka, b: kb, P: [0, 1, 2, 3].map(() => [pa[0], pa[1], pb[0], pb[1]]) }; });
+    ghi(`phản hồi chỗ nối: ${phanHoi.length} chỗ đo được độ dời, giải lại lưới nắn`); luoi = giaiLuoi([...capLuoi, ...them], G, OW, OH, N, opt, ghi);
+    soat = opt.soat === false ? [] : tinhSoat(luoi, null);
+  } else if (opt.soat === false) soat = [];
   anh2k.forEach(t => t.m.delete());
   const SIGHOA = opt.sigHoa ?? 1; const trongSo = [];
   for (let k = 0; k < N; k++) { const m = new cv.Mat(lh, lw, cv.CV_32F); { const md_ = m.data32F; for (let i = 0; i < nL; i++) md_[i] = nhan[i] === k ? 1 : 0; } if (SIGHOA > 0) cv.GaussianBlur(m, m, new cv.Size(0, 0), SIGHOA);
