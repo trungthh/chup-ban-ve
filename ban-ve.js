@@ -95,9 +95,10 @@ function goiYLuoi(kho, tyLe) {
   const cot = Math.max(1, Math.ceil((rongMm - 100) / 260)), hang = Math.max(1, Math.ceil((caoMm - 100) / 260));
   return { hang, cot };
 }
-function chiaO(hang, cot, chong = 0.12) {   // đánh số theo cột: từ trên xuống, hết cột thì sang cột bên phải
-  const o = [];
-  for (let c = 0; c < cot; c++) for (let r = 0; r < hang; r++) {
+function chiaO(hang, cot, chong = 0.12, xoay = false) {   // đánh số theo bản ra nằm ngang: từ trên xuống, hết cột thì sang cột bên phải
+  // xoay: tờ nằm dọc trên ảnh cả tờ (bản ra sẽ xoay 90 độ ngược chiều kim đồng hồ): trên ảnh là từ phải sang trái, hết hàng xuống hàng dưới (anh Trung chốt 20/12)
+  const o = [], thuTu = []; if (xoay) { for (let r = 0; r < hang; r++) for (let c = cot - 1; c >= 0; c--) thuTu.push([r, c]); } else { for (let c = 0; c < cot; c++) for (let r = 0; r < hang; r++) thuTu.push([r, c]); }
+  for (const [r, c] of thuTu) {
     const x0 = c / cot, x1 = (c + 1) / cot, y0 = r / hang, y1 = (r + 1) / hang, ex = chong / cot, ey = chong / hang;
     o.push({ so: o.length + 1, r, c, o: [x0, y0, x1, y1], can: [Math.max(0, x0 - ex), Math.max(0, y0 - ey), Math.min(1, x1 + ex), Math.min(1, y1 + ey)] });
   }
