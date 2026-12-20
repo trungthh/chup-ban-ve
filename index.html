@@ -158,7 +158,7 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
-const PHIEN_BAN = '21/12/2026 00:09';
+const PHIEN_BAN = '21/12/2026 00:46';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
 { const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
@@ -208,7 +208,9 @@ function luoiGoiY() {   // lưới theo cỡ ảnh gần thật (nếu biết), 
   return BV.luoiTheoAnh(kho, S.tyLe, dpi, aw, ah);
 }
 function datLuoi(h, c) { S.hang = Math.max(1, Math.min(6, h)); S.cot = Math.max(1, Math.min(6, c)); S.o = BV.chiaO(S.hang, S.cot, 0.12, S.tyLe < 1); S.cur = Math.min(S.cur, S.o.length - 1); for (const a of S.anh) if (a.H) kiemLai(a); ve(); }
-$('dpi').onchange = $('kho').onchange = () => { if (!S.Hs) return; const g = luoiGoiY(); datLuoi(g.hang, g.cot); $('trangThai').textContent = `Chia lại ${S.hang} x ${S.cot} ô theo ${$('kho').selectedOptions[0].text}, ${$('dpi').value} dpi.`; };
+// nhớ khổ giấy, độ nét đã chọn cho lần mở sau (21/12: anh quên chọn lại A0, trang mở ra A1 200 dpi)
+try { const k = localStorage.getItem('bv-kho'), d = localStorage.getItem('bv-dpi'); if (k && [...$('kho').options].some(o => o.value === k)) $('kho').value = k; if (d && [...$('dpi').options].some(o => o.value === d)) $('dpi').value = d; } catch (e) {}
+$('dpi').onchange = $('kho').onchange = () => { try { localStorage.setItem('bv-kho', $('kho').value); localStorage.setItem('bv-dpi', $('dpi').value); } catch (e) {} if (!S.Hs) return; const g = luoiGoiY(); datLuoi(g.hang, g.cot); $('trangThai').textContent = `Chia lại ${S.hang} x ${S.cot} ô theo ${$('kho').selectedOptions[0].text}, ${$('dpi').value} dpi.`; };
 $('h-').onclick = () => datLuoi(S.hang - 1, S.cot); $('h+').onclick = () => datLuoi(S.hang + 1, S.cot);
 $('c-').onclick = () => datLuoi(S.hang, S.cot - 1); $('c+').onclick = () => datLuoi(S.hang, S.cot + 1);
 
@@ -226,7 +228,7 @@ async function nhanTong(file, opt = {}) {   // opt.tuMay: chụp bằng máy ả
     S.anhMau = vt || (M.max ? { w: M.max.w, h: M.max.h } : null); S.daChinhLuoi = !!S.anhMau; const g = luoiGoiY(); S.T = BV.chuanBiTong(cv, S.mat); S.anh = []; S.cur = 0; $('ds').innerHTML = ''; $('tt').hidden = true;
     $('b2').hidden = false; $('luuGoc').hidden = false; chuanBiNen(); datLuoi(g.hang, g.cot);
     log(`ảnh cả tờ ${w}x${h}: tìm khung, chuẩn bị ${((performance.now() - ta) / 1000).toFixed(1)} s; tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}; lưới ${S.hang}x${S.cot}${vt ? ` (theo phần thấy trên màn hình ${vt.w}x${vt.h})` : ''}`);
-    $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Chia ${S.hang} x ${S.cot} = ${S.o.length} ô${S.anhMau ? ` (${vt ? 'màn hình máy ảnh thấy' : 'máy chụp'} ${(S.anhMau.w * S.anhMau.h / 1e6).toFixed(0)} MP, mỗi ô đủ ${$('dpi').value} dpi)` : ''}.${S.tyLe < 1 ? ' Ô đánh số theo bản vẽ đặt nằm ngang (như bản scan ra): trên ảnh dọc này là từ phải sang trái, hết hàng xuống hàng dưới.' : ' Ô đánh số từ trên xuống, hết cột thì sang cột bên phải.'}`;
+    $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Khổ ${$('kho').selectedOptions[0].text}, ${$('dpi').value} dpi (sai thì chọn lại ở trên). Chia ${S.hang} x ${S.cot} = ${S.o.length} ô${S.anhMau ? ` (${vt ? 'màn hình máy ảnh thấy' : 'máy chụp'} ${(S.anhMau.w * S.anhMau.h / 1e6).toFixed(0)} MP, mỗi ô đủ ${$('dpi').value} dpi)` : ''}.${S.tyLe < 1 ? ' Ô đánh số theo bản vẽ đặt nằm ngang (như bản scan ra): trên ảnh dọc này là từ phải sang trái, hết hàng xuống hàng dưới.' : ' Ô đánh số từ trên xuống, hết cột thì sang cột bên phải.'}`;
     $('b2').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { $('trangThai').textContent = 'Lỗi: ' + (e.message || e); log('lỗi ảnh cả tờ: ' + (e.message || e)); }
 }
