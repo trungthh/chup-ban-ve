@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chụp bản vẽ khổ lớn</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Công cụ chụp bản vẽ khổ lớn bằng điện thoại: chụp một ảnh cả tờ, trang tìm khung bản vẽ và chia ô, rồi hướng dẫn chụp gần từng ô, kiểm ngay ảnh có phủ đủ ô, đủ nét, đủ độ phân giải. Xong thì ghép ngay trên máy thành một ảnh scan và PDF. Giống một máy quét khổ lớn dạng ứng dụng, dải xanh đậm phía trên, ảnh tờ có lưới ô đánh số.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1512);--ink:light-dark(#0d1f1a,#e8f1ec);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--muted:light-dark(#4d615b,#9db3aa);--line:light-dark(#d7e2dd,#24352f);--card:light-dark(#f4f8f6,#12201b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--deep);color:#fff;padding:18px max(16px,5vw) 16px}
+header h1{font:700 30px/1.05 "Inter Tight",Inter,"Segoe UI",system-ui,sans-serif;margin:0 0 6px}
+header p{margin:0;color:var(--lime);font-size:15px}
+main{max-width:900px;margin:0 auto;padding:16px max(16px,4vw) 40px}
+section{margin-block:14px 22px}
+h2{font:700 20px/1.2 "Inter Tight",Inter,system-ui,sans-serif;margin:0 0 8px}
+.hang{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label.ch{display:flex;flex-direction:column;font-size:14px;color:var(--muted);gap:4px}
+select,button,.nut{font:600 16px/1 Inter,system-ui,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+.nut,button.chinh{background:var(--deep);color:#fff;border-color:var(--deep);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.nut.phu{background:transparent;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+input[type=file]{display:none}
+.hd{color:var(--muted);font-size:15px;margin:6px 0 10px}
+#khungCv{width:100%;display:block;border-radius:12px;background:#1d2a26;touch-action:manipulation}
+.tt{border-left:4px solid var(--deep);background:var(--card);padding:10px 12px;border-radius:8px;margin:10px 0;font-size:15px}
+.tt.loi{border-color:var(--coral)}
+.tt.tot{border-color:#5aa02c}
+#ds{display:grid;gap:6px;margin:8px 0}
+.dong{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:10px}
+.dong img{width:52px;height:52px;object-fit:cover;border-radius:6px}
+.dong small{color:var(--muted);display:block}
+.dong button{min-height:36px;font-size:14px;padding:0 10px}
+.so{font-weight:700}
+.ok{color:#3f8a1c}.xau{color:var(--coral)}
+#tien{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}#tien i{display:block;height:100%;width:0;background:var(--deep);transition:width .2s}
+@media (prefers-reduced-motion:reduce){#tien i{transition:none}}
+#xem{width:100%;display:block;border-radius:10px;border:1px solid var(--line);background:#fff}
+pre{overflow-x:auto;font-size:13px;background:var(--card);padding:10px;border-radius:8px;white-space:pre-wrap}
+#khungMay{position:relative;background:#000;border-radius:12px;overflow:hidden}
+#vid{width:100%;display:block;max-height:72vh;object-fit:contain}
+#phu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#huong{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px 12px;background:rgba(0,0,0,.62);color:#fff;font-weight:600;font-size:16px;text-align:center}
+#huong.dat{background:rgba(40,120,30,.85)}
+#nutChup{min-width:150px}
+</style>
+</head>
+<body>
+<header>
+<h1>Chụp bản vẽ khổ lớn</h1>
+<p id="trangThai">Đang nạp thư viện xử lý ảnh…</p>
+</header>
+<main>
+<p class="tt loi" id="canhBaoApp" hidden>Trang đang mở trong ứng dụng (không phải Chrome): nút Chụp có thể chỉ mở bộ sưu tập ảnh và có thể không lưu được PDF. Nên mở trang bằng Chrome: bấm nút chia sẻ hoặc ba chấm của ứng dụng, chọn Mở trong trình duyệt (hoặc chép đường dẫn dán vào Chrome).</p>
+<section id="mayAnh" hidden>
+<div id="khungMay"><video id="vid" playsinline muted autoplay></video><canvas id="phu"></canvas><p id="huong">Đang mở máy ảnh…</p></div>
+<div class="hang" style="margin-top:10px"><button class="chinh" id="nutChup">Chụp cả tờ</button><button id="tatMay">Tắt máy ảnh</button></div>
+<p class="hd" id="ttMay"></p>
+</section>
+<section id="b1">
+<h2>1. Ảnh cả tờ</h2>
+<div class="hang">
+<label class="ch">Khổ giấy<select id="kho"><option value="1189">A0</option><option value="841" selected>A1</option><option value="594">A2</option><option value="420">A3</option></select></label>
+<label class="ch">Độ nét bản ra<select id="dpi"><option value="150">150 dpi (nhẹ)</option><option value="200" selected>200 dpi</option><option value="300">300 dpi (rõ, nặng)</option></select></label>
+</div>
+<p class="hd">Trải phẳng bản vẽ, chặn 4 góc, đủ sáng. Đứng cao, cầm máy song song mặt giấy, chụp thấy trọn khung bản vẽ. Nếu nút Chụp chỉ mở bộ sưu tập: chụp bằng app Máy ảnh của điện thoại (nên để 50MP), rồi quay lại bấm Chọn ảnh có sẵn.</p>
+<div class="hang">
+<button class="chinh" id="batMay" hidden>Mở máy ảnh trong trang</button>
+<label class="nut" id="nTong">Chụp ảnh cả tờ<input type="file" id="fTong" accept="image/*" capture="environment"></label>
+<label class="nut phu">Chọn ảnh có sẵn<input type="file" id="fTong2" accept="image/*"></label>
+</div>
+</section>
+
+<section id="b2" hidden>
+<h2>2. Chụp gần từng ô</h2>
+<canvas id="khungCv" width="800" height="600" aria-label="Ảnh cả tờ, khung bản vẽ và lưới ô"></canvas>
+<div class="hang" style="margin-top:10px">
+<span>Hàng</span><button id="h-">−</button><b id="nh">3</b><button id="h+">+</button>
+<span style="margin-left:10px">Cột</span><button id="c-">−</button><b id="nc">3</b><button id="c+">+</button>
+</div>
+<p class="hd" id="hd2">Chạm vào một ô để chọn. Cầm máy cách giấy khoảng 35–40 cm, song song mặt giấy, cho ô đang chọn (viền cam) nằm trọn trong khung hình, chồng sang ô bên cạnh một chút. Chạm màn hình lấy nét vào giấy, giữ yên tay rồi chụp. Chụp bằng app Máy ảnh cũng được: chụp xong các ô, quay lại bấm Chọn nhiều ảnh có sẵn, trang tự xếp ảnh vào ô và báo ô nào còn thiếu.</p>
+<div class="hang">
+<label class="nut" id="nGan">Chụp ô 1<input type="file" id="fGan" accept="image/*" capture="environment"></label>
+<label class="nut phu">Chọn nhiều ảnh có sẵn<input type="file" id="fGan2" accept="image/*" multiple></label>
+</div>
+<div id="tt" class="tt" hidden></div>
+<div id="ds"></div>
+<button class="chinh" id="nutGhep" disabled>3. Ghép thành bản scan</button>
+</section>
+
+<section id="b3" hidden>
+<h2>3. Bản scan</h2>
+<div id="tien"><i></i></div>
+<p class="hd" id="ttGhep"></p>
+<canvas id="xem" width="10" height="10" aria-label="Xem trước bản ghép"></canvas>
+<div class="hang" style="margin-top:10px">
+<button id="xoay">Xoay 90°</button>
+<button class="chinh" id="taiPdf" disabled>Tải PDF</button>
+<button id="taiJpg" disabled>Tải JPG</button>
+<button id="chiaSe" hidden>Chia sẻ PDF (Drive, Zalo…)</button>
+</div>
+</section>
+
+<section>
+<h2>Thời gian, nhật ký</h2>
+<pre id="log"></pre>
+</section>
+</main>
+
+<script src="opencv.js" async id="cvjs"></script>
+<script src="ban-ve.js"></script>
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const BV = window.BanVe;
+let cv = null; const t0 = performance.now();
+const log = (s) => { $('log').textContent += ((performance.now() - t0) / 1000).toFixed(1).padStart(6) + ' s  ' + s + '\n'; };
+const tick = () => new Promise(r => setTimeout(r, 0));
+const S = { file: null, mat: null, W: 0, H: 0, khung: null, tyLe: 1, Hs: null, T: null, hang: 3, cot: 3, o: [], anh: [], cur: 0, kq: null, xoay: 0, jpg: null };
+
+async function napCv() {
+  await new Promise((res, rej) => { const s = $('cvjs'); if (window.cv) return res(); s.addEventListener('load', res); s.addEventListener('error', () => rej(new Error('Không nạp được opencv.js'))); });
+  let c = window.cv; if (c && typeof c.then === 'function' && !c.Mat) c = await c;
+  if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
+  cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
+}
+napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
+{ const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
+
+/* ---- đọc ảnh ---- */
+async function kichThuoc(file) { const u = URL.createObjectURL(file); const im = new Image(); im.src = u; await im.decode(); const r = { w: im.naturalWidth, h: im.naturalHeight }; URL.revokeObjectURL(u); return r; }
+async function docMat(file, w, h, s) {
+  const W = Math.max(1, Math.round(w * s)), H = Math.max(1, Math.round(h * s));
+  const bm = await createImageBitmap(file, { resizeWidth: W, resizeHeight: H, resizeQuality: 'high' });
+  const c = new OffscreenCanvas(W, H); const x = c.getContext('2d'); x.drawImage(bm, 0, 0); bm.close();
+  return cv.matFromImageData(x.getImageData(0, 0, W, H));
+}
+
+/* ---- vẽ ảnh cả tờ, khung, lưới ô ---- */
+const cvs = $('khungCv'); let anhNen = null, tlVe = 1;
+function chuanBiNen() {
+  const dai = Math.min(1400, Math.round(cvs.clientWidth * (devicePixelRatio || 1)) || 900); tlVe = dai / S.W;
+  const m = new cv.Mat(); cv.resize(S.mat, m, new cv.Size(dai, Math.round(S.H * tlVe)), 0, 0, cv.INTER_AREA);
+  anhNen = new ImageData(new Uint8ClampedArray(m.data), m.cols, m.rows); m.delete(); cvs.width = anhNen.width; cvs.height = anhNen.height;
+}
+const daChu = (o) => S.anh.some(a => a.o === o.so && a.dat);
+function oToPoly(o) { const [x0, y0, x1, y1] = o; return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => BV._.chieu(S.Hs, u, v).map(t => t * tlVe)); }
+function ve() {
+  if (!anhNen) return; const x = cvs.getContext('2d'); x.putImageData(anhNen, 0, 0);
+  const duong = (P, mau, rong, dash) => { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.setLineDash(dash || []); x.strokeStyle = mau; x.lineWidth = rong; x.stroke(); x.setLineDash([]); };
+  duong(S.khung.map(p => [p[0] * tlVe, p[1] * tlVe]), '#00e0a0', 3);
+  for (const a of S.anh) if (a.fpTong) duong(a.fpTong.map(p => [p[0] * tlVe, p[1] * tlVe]), 'rgba(80,170,255,.9)', 2, [6, 5]);
+  const fs = Math.max(14, Math.round(cvs.width / 30));
+  for (const o of S.o) {
+    const P = oToPoly(o.o); const xong = daChu(o);
+    if (xong) { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fillStyle = 'rgba(230,245,200,.55)'; x.fill(); }
+    duong(P, o.so - 1 === S.cur ? '#ff6f59' : 'rgba(255,255,255,.9)', o.so - 1 === S.cur ? 5 : 2);
+    const cx = P.reduce((s, p) => s + p[0], 0) / 4, cy = P.reduce((s, p) => s + p[1], 0) / 4;
+    x.font = `700 ${fs}px Inter,system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 4; x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeText(xong ? '✓' + o.so : String(o.so), cx, cy); x.fillStyle = '#fff'; x.fillText(xong ? '✓' + o.so : String(o.so), cx, cy);
+  }
+  $('nh').textContent = S.hang; $('nc').textContent = S.cot;
+  $('nGan').firstChild.textContent = 'Chụp ô ' + (S.cur + 1); if (typeof nutChupNhan === 'function' && M.chay) nutChupNhan();
+  $('nutGhep').disabled = !S.anh.some(a => a.H);
+}
+cvs.addEventListener('click', (e) => {
+  if (!S.Hs) return; const r = cvs.getBoundingClientRect(); const X = (e.clientX - r.left) / r.width * cvs.width / tlVe, Y = (e.clientY - r.top) / r.height * cvs.height / tlVe;
+  const [u, v] = BV._.chieu(BV._.nghich3(S.Hs), X, Y); const o = S.o.find(o => u >= o.o[0] && u < o.o[2] && v >= o.o[1] && v < o.o[3]); if (o) { S.cur = o.so - 1; ve(); }
+});
+function datLuoi(h, c) { S.hang = Math.max(1, Math.min(6, h)); S.cot = Math.max(1, Math.min(6, c)); S.o = BV.chiaO(S.hang, S.cot); S.cur = Math.min(S.cur, S.o.length - 1); for (const a of S.anh) if (a.H) kiemLai(a); ve(); }
+$('h-').onclick = () => datLuoi(S.hang - 1, S.cot); $('h+').onclick = () => datLuoi(S.hang + 1, S.cot);
+$('c-').onclick = () => datLuoi(S.hang, S.cot - 1); $('c+').onclick = () => datLuoi(S.hang, S.cot + 1);
+
+/* ---- bước 1: ảnh cả tờ ---- */
+async function nhanTong(file) {
+  if (!cv || !file) return; const ta = performance.now(); $('trangThai').textContent = 'Đang tìm khung bản vẽ…'; await tick();
+  try {
+    if (S.mat) S.mat.delete(); if (S.T) { S.T.gray.delete(); S.T.orb.des.delete(); }
+    const { w, h } = await kichThuoc(file); const s = Math.min(1, 3200 / Math.max(w, h)); S.mat = await docMat(file, w, h, s); S.W = S.mat.cols; S.H = S.mat.rows; S.file = file;
+    const k = BV.timKhung(cv, S.mat); let canhBao = '';
+    if (k && k.trongAnh && k.vuong) S.khung = k.quad;
+    else { S.khung = [[0.02 * S.W, 0.02 * S.H], [0.98 * S.W, 0.02 * S.H], [0.98 * S.W, 0.98 * S.H], [0.02 * S.W, 0.98 * S.H]]; canhBao = 'Không thấy trọn khung in của bản vẽ: tạm lấy gần hết ảnh. Nên chụp lại, đứng cao hơn cho thấy đủ 4 góc khung.'; }
+    S.tyLe = BV.tyLeThat(S.khung, 0.75 * Math.max(S.W, S.H), S.W / 2, S.H / 2); S.Hs = BV.phepToTong(cv, S.khung);
+    const g = BV.goiYLuoi(+$('kho').value, S.tyLe); S.T = BV.chuanBiTong(cv, S.mat); S.anh = []; S.cur = 0; $('ds').innerHTML = ''; $('tt').hidden = true;
+    $('b2').hidden = false; chuanBiNen(); datLuoi(g.hang, g.cot);
+    log(`ảnh cả tờ ${w}x${h}: tìm khung, chuẩn bị ${((performance.now() - ta) / 1000).toFixed(1)} s; tỷ lệ khung ${Math.max(S.tyLe, 1 / S.tyLe).toFixed(3)}; lưới ${S.hang}x${S.cot}`);
+    $('trangThai').textContent = canhBao || `Đã tìm thấy khung bản vẽ. Chia ${S.hang} x ${S.cot} = ${S.o.length} ô.`;
+    $('b2').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { $('trangThai').textContent = 'Lỗi: ' + (e.message || e); log('lỗi ảnh cả tờ: ' + (e.message || e)); }
+}
+$('fTong').onchange = (e) => nhanTong(e.target.files[0]); $('fTong2').onchange = (e) => nhanTong(e.target.files[0]);
+
+/* ---- bước 2: ảnh gần ---- */
+function kiemLai(a) {
+  const kq = BV.kiemO(a.H, a.w, a.h, S.Hs, S.o, +$('kho').value, S.tyLe); a.o = kq.o.so; a.phu = kq.phu; a.dpi = kq.dpi; a.thieu = kq.thieu;
+  a.fpTong = kq.fp.map(([u, v]) => BV._.chieu(S.Hs, u, v));
+  const nets = S.anh.filter(b => b.H).map(b => b.net).sort((p, q) => p - q); const med = nets[nets.length >> 1] || a.net;
+  a.loi = []; const dpi = +$('dpi').value;
+  if (a.phu < 0.95) { const t = a.thieu, m = Math.max(t.trai, t.phai, t.tren, t.duoi); const huong = m === 0 ? '' : (m === t.trai ? 'trái' : m === t.phai ? 'phải' : m === t.tren ? 'trên' : 'dưới');
+    const nhieu = [t.trai, t.phai, t.tren, t.duoi].filter(v => v > 0).length >= 3; a.loi.push(nhieu ? 'ảnh chưa trùm hết ô: đưa máy ra xa hơn một chút' : `thiếu phía ${huong} của ô: dịch máy sang ${huong}`); }
+  if (a.dpi < 0.9 * dpi) a.loi.push(`độ chi tiết ${a.dpi.toFixed(0)} dpi, thấp hơn ${dpi}: đưa máy lại gần hơn`);
+  if (nets.length >= 3 && a.net < 0.45 * med) a.loi.push('ảnh có vẻ nhoè: chụp lại, giữ yên tay');
+  a.dat = a.loi.length === 0;
+}
+function veDs() {
+  $('ds').innerHTML = S.anh.map((a, i) => `<div class="dong"><img src="${a.url}" alt=""><div><span class="so">${a.H ? 'Ô ' + a.o : 'Ảnh ' + (i + 1)}</span> <span class="${a.dat ? 'ok' : 'xau'}">${a.H ? (a.dat ? 'đạt' : 'chưa đạt') : 'không đặt được'}</span><small>${a.H ? `phủ ${(100 * a.phu).toFixed(0)}%, ${a.dpi.toFixed(0)} dpi` : ''}${(a.loi || []).length ? ' · ' + a.loi.join('; ') : ''}</small></div><button data-i="${i}">Bỏ</button></div>`).join('');
+  $('ds').querySelectorAll('button').forEach(b => b.onclick = () => { const a = S.anh.splice(+b.dataset.i, 1)[0]; URL.revokeObjectURL(a.url); veDs(); ve(); });
+}
+async function nhanGan(files, theoO) {
+  if (!S.T) return;
+  for (const file of files) {
+    const ta = performance.now(); $('tt').hidden = false; $('tt').className = 'tt'; $('tt').textContent = 'Đang đặt ảnh lên ảnh cả tờ…'; await tick();
+    const a = { file, url: URL.createObjectURL(file) };
+    try {
+      const { w, h } = await kichThuoc(file); a.w = w; a.h = h; const s = Math.min(1, 2000 / Math.max(w, h)); const m = await docMat(file, w, h, s);
+      let vung = null; if (theoO) { const P = oToPoly(S.o[S.cur].can).map(p => [p[0] / tlVe, p[1] / tlVe]); const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = 0.8 * (x1 - x0), dy = 0.8 * (y1 - y0); vung = [x0 - dx, y0 - dy, x1 + dx, y1 + dy]; }
+      let r = BV.datAnh(cv, S.T, m, s, { vung }); if (r.loi && vung) r = BV.datAnh(cv, S.T, m, s, {}); m.delete();
+      if (r.loi) { a.loi = [r.loi + ': chụp lại, cho khung hình chứa nhiều nét vẽ hơn']; a.dat = false; }
+      else { a.H = r.H; a.cap = r.cap; a.net = r.net; }
+      S.anh.push(a); if (a.H) kiemLai(a);
+      const sec = ((performance.now() - ta) / 1000).toFixed(1); log(`ảnh gần ${w}x${h}: đặt ${sec} s${a.H ? `; ô ${a.o}, phủ ${(100 * a.phu).toFixed(0)}%, ${a.dpi.toFixed(0)} dpi, nét ${a.net.toFixed(0)}` : '; ' + a.loi[0]}`);
+      const sai = theoO && a.H && a.o !== S.cur + 1 ? ` Ảnh này rơi vào ô ${a.o}, không phải ô ${S.cur + 1}.` : '';
+      $('tt').className = 'tt ' + (a.dat ? 'tot' : 'loi');
+      $('tt').textContent = a.H ? (a.dat ? `Ô ${a.o} đạt: phủ ${(100 * a.phu).toFixed(0)}%, ${a.dpi.toFixed(0)} dpi.${sai}` : `Ô ${a.o} chưa đạt: ${a.loi.join('; ')}.${sai}`) : a.loi[0];
+      if (a.dat) { const tiep = S.o.findIndex(o => !daChu(o)); if (tiep >= 0) S.cur = tiep; }
+    } catch (e) { a.loi = ['lỗi: ' + (e.message || e)]; S.anh.push(a); $('tt').className = 'tt loi'; $('tt').textContent = a.loi[0]; }
+    veDs(); ve(); await tick();
+  }
+  const con = S.o.filter(o => !daChu(o)).map(o => o.so);
+  if (!con.length && S.o.length) { $('tt').className = 'tt tot'; $('tt').textContent = 'Đã đủ tất cả các ô. Bấm Ghép.'; }
+}
+$('fGan').onchange = (e) => { nhanGan([...e.target.files], true); e.target.value = ''; };
+$('fGan2').onchange = (e) => { nhanGan([...e.target.files], false); e.target.value = ''; };
+
+/* ---- bước 3: ghép ---- */
+function xoayAnh(out, W, H, q) {   // q: số lần xoay 90 độ ngược chiều kim đồng hồ
+  q = ((q % 4) + 4) % 4; if (q === 0) return { d: out, W, H };
+  const src = new Uint32Array(out.buffer); const W2 = q % 2 ? H : W, H2 = q % 2 ? W : H; const dst = new Uint32Array(W2 * H2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let X, Y; if (q === 1) { X = y; Y = W - 1 - x; } else if (q === 2) { X = W - 1 - x; Y = H - 1 - y; } else { X = H - 1 - y; Y = x; } dst[Y * W2 + X] = src[y * W + x]; }
+  return { d: new Uint8ClampedArray(dst.buffer), W: W2, H: H2 };
+}
+async function xuat() {
+  const ta = performance.now(); const k = S.kq; const r = xoayAnh(k.out, k.OW, k.OH, S.xoay);
+  const c = new OffscreenCanvas(r.W, r.H); c.getContext('2d').putImageData(new ImageData(r.d, r.W, r.H), 0, 0);
+  const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }); S.jpg = { blob, W: r.W, H: r.H };
+  const xem = $('xem'); const tl = Math.min(1, 1400 / r.W); xem.width = Math.round(r.W * tl); xem.height = Math.round(r.H * tl);
+  const bm = await createImageBitmap(c, { resizeWidth: xem.width, resizeHeight: xem.height, resizeQuality: 'high' }); xem.getContext('2d').drawImage(bm, 0, 0); bm.close();
+  $('taiPdf').disabled = $('taiJpg').disabled = false; try { $('chiaSe').hidden = window.claude || !navigator.canShare || !navigator.canShare({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { $('chiaSe').hidden = true; } log(`xuất JPG ${r.W}x${r.H}, ${(blob.size / 1e6).toFixed(1)} MB: ${((performance.now() - ta) / 1000).toFixed(1)} s`);
+}
+$('nutGhep').onclick = async () => {
+  const dung = S.anh.filter(a => a.H); if (!dung.length) return; if (M.chay) tatMay(); $('b3').hidden = false; $('nutGhep').disabled = true; $('taiPdf').disabled = $('taiJpg').disabled = true;
+  const thieu = S.o.filter(o => !daChu(o)).map(o => o.so); $('ttGhep').textContent = thieu.length ? `Còn ô chưa đạt (${thieu.join(', ')}): chỗ đó lấy từ ảnh cả tờ, sẽ mờ hơn.` : 'Đang ghép…';
+  $('b3').scrollIntoView({ behavior: 'smooth' }); await tick(); const ta = performance.now();
+  try {
+    const layAnh = (k, s) => docMat(dung[k].file, dung[k].w, dung[k].h, s);
+    const layTong = async (s) => { const m = new cv.Mat(); cv.resize(S.mat, m, new cv.Size(Math.round(S.W * s), Math.round(S.H * s)), 0, 0, cv.INTER_AREA); return m; };
+    S.kq = await BV.ghep(cv, dung, S.T, S.khung, S.tyLe, +$('kho').value, +$('dpi').value, layAnh, layTong, (p, s) => { if (p != null) $('tien').firstChild.style.width = (100 * p).toFixed(0) + '%'; if (s) $('ttGhep').textContent = s; });
+    S.kq.log.forEach(l => log('  ghép ' + l)); log(`ghép xong: ${((performance.now() - ta) / 1000).toFixed(1)} s`);
+    S.xoay = S.kq.OH > S.kq.OW ? 1 : 0; await xuat(); $('ttGhep').textContent = `Xong: ${S.jpg.W} x ${S.jpg.H} điểm ảnh. Nếu chữ bị ngược, bấm Xoay.`;
+  } catch (e) { $('ttGhep').textContent = 'Lỗi khi ghép: ' + (e.message || e); log('lỗi ghép: ' + (e.message || e)); }
+  $('nutGhep').disabled = false;
+};
+$('xoay').onclick = async () => { if (!S.kq) return; S.xoay++; await xuat(); };
+// lưu tệp: trên claude.ai qua quyền "downloads" (hiện hộp xác nhận); chạy thử ngoài claude.ai thì tải thường
+const dlP = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { return null; } })();
+const tai = async (blob, ten) => {
+  if (window.claude) $('ttGhep').textContent = 'Đang mở hộp lưu tệp…';
+  const dl = await dlP;
+  if (dl) {
+    try { await dl.save({ filename: ten, data: blob }); log('đã lưu ' + ten); }
+    catch (e) { const c = e && e.code; $('ttGhep').textContent = c === 'declined' ? 'Đã huỷ lưu tệp.' : c === 'host_unavailable' ? 'Ứng dụng này chưa lưu được tệp: mở trang bằng Chrome để lưu.' : c === 'rate_limited' ? 'Đang có hộp lưu tệp mở, thử lại sau giây lát.' : 'Không lưu được tệp: ' + ((e && (e.message || e.code)) || e); }
+    return;
+  }
+  if (window.claude) { $('ttGhep').textContent = 'Chưa lưu được tệp ở đây: mở trang bằng Chrome và đăng nhập claude.ai để lưu.'; return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ten; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+};
+const tenTep = () => 'ban-ve-' + new Date().toLocaleDateString('sv').replace(/-/g, '');
+$('taiJpg').onclick = () => S.jpg && tai(S.jpg.blob, tenTep() + '.jpg');
+$('taiPdf').onclick = async () => { if (S.jpg) tai(await taoPdfBlob(), tenTep() + '.pdf'); };
+/* ---- máy ảnh trực tiếp (ngoài claude.ai): xem trực tiếp, báo đạt lúc ngắm, chụp ở mức ảnh lớn nhất ---- */
+const M = { stream: null, ic: null, max: null, chay: false, ban: false, ms: 0, can: null, dat: false };
+const coMay = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !window.claude;
+if (coMay) $('batMay').hidden = false;
+async function batMay() {
+  try { M.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { $('trangThai').textContent = 'Không mở được máy ảnh trong trang (' + e.name + '): dùng nút Chụp hoặc Chọn ảnh có sẵn.'; log('mở máy ảnh lỗi: ' + e.name); return; }
+  const tr = M.stream.getVideoTracks()[0]; const v = $('vid'); v.srcObject = M.stream; await v.play().catch(() => {});
+  M.max = null; M.ic = null;
+  if ('ImageCapture' in window) { M.ic = new ImageCapture(tr); try { const c = await M.ic.getPhotoCapabilities(); if (c.imageWidth && c.imageWidth.max) M.max = { w: c.imageWidth.max, h: c.imageHeight.max }; } catch (e) {} }
+  const caiDat = tr.getSettings ? tr.getSettings() : {};
+  log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ (chụp từ khung xem)'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}`);
+  $('ttMay').textContent = M.max ? `Ảnh chụp: ${M.max.w} x ${M.max.h} (${(M.max.w * M.max.h / 1e6).toFixed(0)} MP), mức lớn nhất trình duyệt dùng được.` : 'Trình duyệt không cho chụp ảnh lớn: ảnh lấy từ khung xem (nhỏ hơn).';
+  $('mayAnh').hidden = false; $('mayAnh').scrollIntoView({ behavior: 'smooth' }); M.chay = true; nutChupNhan(); vongXem();
+}
+function tatMay() { M.chay = false; if (M.stream) M.stream.getTracks().forEach(t => t.stop()); M.stream = null; $('mayAnh').hidden = true; }
+function nutChupNhan() { $('nutChup').textContent = S.T ? 'Chụp ô ' + (S.cur + 1) : 'Chụp cả tờ'; }
+async function chupAnh() {
+  if (M.ic) { try { return await M.ic.takePhoto(M.max ? { imageWidth: M.max.w, imageHeight: M.max.h } : {}); } catch (e) { log('chụp ảnh lớn lỗi (' + e.name + '): lấy khung xem'); } }
+  const v = $('vid'); const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0); return await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+}
+function layKhungXem(dai) {
+  const v = $('vid'); const s = Math.min(1, dai / Math.max(v.videoWidth, v.videoHeight)); const W = Math.round(v.videoWidth * s), H = Math.round(v.videoHeight * s);
+  if (!M.can || M.can.width !== W || M.can.height !== H) M.can = new OffscreenCanvas(W, H);
+  const x = M.can.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, W, H); return { mat: cv.matFromImageData(x.getImageData(0, 0, W, H)), W, H };
+}
+async function vongXem() {
+  if (!M.chay) return; const v = $('vid');
+  if (v.videoWidth && cv && !M.ban) { M.ban = true; const t = performance.now(); try { xuLyKhung(); } catch (e) { log('xem trực tiếp lỗi: ' + (e.message || e)); } M.ms = performance.now() - t; M.ban = false; }
+  setTimeout(vongXem, Math.max(120, 350 - M.ms));
+}
+function xuLyKhung() {
+  const v = $('vid'), phu = $('phu'), r_ = v.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  phu.width = Math.round(r_.width * dpr); phu.height = Math.round(r_.height * dpr); const x = phu.getContext('2d'); x.clearRect(0, 0, phu.width, phu.height);
+  // video hiển thị kiểu contain: tính vùng hình thật trong khung
+  const tl = Math.min(phu.width / v.videoWidth, phu.height / v.videoHeight), ox = (phu.width - v.videoWidth * tl) / 2, oy = (phu.height - v.videoHeight * tl) / 2;
+  const ve4 = (P, mau, rong) => { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.strokeStyle = mau; x.lineWidth = rong * dpr; x.stroke(); };
+  let huong = '', dat = false;
+  if (!S.T) {
+    const { mat, W, H } = layKhungXem(900); const k = BV.timKhung(cv, mat, 900); mat.delete(); const sc = tl * v.videoWidth / W;
+    if (k && k.trongAnh && k.vuong) { ve4(k.quad.map(p => [ox + p[0] * sc, oy + p[1] * sc]), '#00e070', 4); huong = 'Thấy trọn khung bản vẽ: giữ yên rồi bấm Chụp cả tờ'; dat = true; }
+    else huong = 'Chưa thấy trọn khung bản vẽ: lùi ra hoặc đứng cao hơn cho thấy đủ 4 góc khung';
+  } else {
+    const { mat, W, H } = layKhungXem(960); const o = S.o[S.cur]; const sc = tl * v.videoWidth / W;
+    const P = oToPoly(o.can).map(p => [p[0] / tlVe, p[1] / tlVe]); const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = 0.8 * (x1 - x0), dy = 0.8 * (y1 - y0);
+    const r = BV.datAnh(cv, S.T, mat, 1, { vung: [x0 - dx, y0 - dy, x1 + dx, y1 + dy], diemGan: 1500 }); mat.delete();
+    if (r.loi) huong = `Chưa nhận ra chỗ này trên bản vẽ: đưa máy về ô ${o.so} (viền cam trên ảnh cả tờ), giữ yên`;
+    else {
+      const Hi = BV._.nghich3(r.H); const veTo = (u, v_) => { const [X, Y] = BV._.chieu(S.Hs, u, v_); const [px, py] = BV._.chieu(Hi, X, Y); return [px, py]; };
+      const [a0, b0, a1, b1] = o.can; const Q = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v_]) => veTo(u, v_));
+      const kq = BV.kiemO(r.H, W, H, S.Hs, [o], +$('kho').value, S.tyLe);
+      const dong = W < H; const anhW = M.max ? (dong ? Math.min(M.max.w, M.max.h) : Math.max(M.max.w, M.max.h)) : W; const dpi = kq.dpi * anhW / W; const can = +$('dpi').value;
+      const cx = Q.reduce((s_, p) => s_ + p[0], 0) / 4, cy = Q.reduce((s_, p) => s_ + p[1], 0) / 4; const qx = Q.map(p => p[0]), qy = Q.map(p => p[1]);
+      const rong = (Math.max(...qx) - Math.min(...qx)) / W, cao = (Math.max(...qy) - Math.min(...qy)) / H;
+      dat = kq.phu >= 0.95 && dpi >= 0.9 * can;
+      ve4(Q.map(p => [ox + p[0] * sc, oy + p[1] * sc]), dat ? '#00e070' : '#ff6f59', 4);
+      if (dat) huong = `Đạt (${dpi.toFixed(0)} dpi): giữ yên rồi bấm Chụp ô ${o.so}`;
+      else if (rong > 0.97 || cao > 0.97) huong = dpi < 1.15 * can ? `Ô quá lớn so với khung hình: bấm + thêm hàng/cột để chia ô nhỏ hơn` : 'Lùi máy ra xa hơn cho ô (viền cam) nằm trọn trong hình';
+      else if (Math.abs(cx - W / 2) > 0.06 * W || Math.abs(cy - H / 2) > 0.06 * H) { const h_ = []; if (cy - H / 2 < -0.06 * H) h_.push('lên trên'); if (cy - H / 2 > 0.06 * H) h_.push('xuống dưới'); if (cx - W / 2 < -0.06 * W) h_.push('sang trái'); if (cx - W / 2 > 0.06 * W) h_.push('sang phải'); huong = 'Đưa máy ' + h_.join(', ') + ' cho ô vào giữa hình'; }
+      else if (dpi < 0.9 * can) huong = `Đưa máy lại gần hơn (đang ${dpi.toFixed(0)} dpi, cần ${can})`;
+      else huong = 'Lùi máy ra một chút cho ô nằm trọn trong hình';
+    }
+  }
+  $('huong').textContent = huong + (M.ms ? '' : ''); $('huong').className = dat ? 'dat' : ''; M.dat = dat;
+}
+$('batMay').onclick = () => batMay(); $('tatMay').onclick = () => tatMay();
+$('nutChup').onclick = async () => {
+  if (!M.chay) return; $('nutChup').disabled = true; const ta = performance.now();
+  try { const blob = await chupAnh(); log(`chụp ${((performance.now() - ta) / 1000).toFixed(1)} s, ${(blob.size / 1e6).toFixed(1)} MB${M.dat ? '' : ' (lúc chụp chưa báo đạt)'}`);
+    if (!S.T) await nhanTong(blob); else await nhanGan([blob], true); }
+  catch (e) { log('chụp lỗi: ' + (e.message || e)); }
+  $('nutChup').disabled = false; nutChupNhan(); if (M.chay) $('mayAnh').scrollIntoView({ behavior: 'smooth' });
+};
+/* ---- chia sẻ PDF (ngoài claude.ai, trình duyệt có Web Share) ---- */
+async function taoPdfBlob() { const jpg = new Uint8Array(await S.jpg.blob.arrayBuffer()); const D = +$('kho').value; const [wmm, hmm] = S.jpg.W >= S.jpg.H ? [D, D * S.jpg.H / S.jpg.W] : [D * S.jpg.W / S.jpg.H, D]; return new Blob(BV.taoPdf(jpg, S.jpg.W, S.jpg.H, wmm, hmm), { type: 'application/pdf' }); }
+$('chiaSe').onclick = async () => { if (!S.jpg) return; try { const f = new File([await taoPdfBlob()], tenTep() + '.pdf', { type: 'application/pdf' }); await navigator.share({ files: [f], title: tenTep() }); } catch (e) { if (e.name !== 'AbortError') $('ttGhep').textContent = 'Không chia sẻ được: ' + (e.message || e.name); } };
+window.addEventListener('resize', () => { if (S.mat) { chuanBiNen(); ve(); } });
+}
+</script>
+</body>
+</html>
