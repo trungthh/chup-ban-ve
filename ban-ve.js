@@ -315,7 +315,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
       const kc = Math.min(u - b, v - b, w - b - u, h - b - v); if (kc <= 0) continue; const i = y * lw + x; const sc = Math.min(kc, cap) * sn * (opt.netCho === false ? 1 : 0.35 + 0.65 * netCho[k][i] / maxNet[i]); if (sc > diem[i]) { diem[i] = sc; nhan[i] = k; }
     }
   }
-  if (opt.duongNoi !== false && N > 1) chonDuongNoi(cv, nhan, { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi, F: opt.noiF, SC: opt.noiSC });
+  if (opt.duongNoi !== false && N > 1) chonDuongNoi(cv, nhan, { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi, F: opt.noiF, SC: opt.noiSC, LSH: opt.noiNet });
   if (opt.goLoi) Object.assign(opt.goLoi, { lw, lh, L, nhan: Array.from(nhan), truongSang: truongSang && truongSang.map(t => t.map(c => Array.from(c, v => +v.toFixed(3)))), nho: nho.map(m_ => Array.from(m_.data.filter((_, i) => i % 4 === 1))), tong: Array.from(tongNho.data.filter((_, i) => i % 4 === 1)) });
   let dem = 0; for (let i = 0; i < nL; i++) if (nhan[i] < 0) dem++; ghi(`nhãn xong; chỗ không ảnh gần nào phủ ${(100 * dem / nL).toFixed(1)}% (lấp bằng ảnh tổng thể)`);
   // 4.7b vùng cần soát: (1) chỗ nối lệch / không khớp: so hai ảnh hai bên chỗ nối (bản 2000 px, qua lưới nắn) ở ô 64 điểm ảnh, thử dời +-8 điểm ảnh;
@@ -506,7 +506,7 @@ function catDoThi(n, s, t, head, nxt, to, cap) {
 // cùng phủ, độ khác = |lọc thông cao a - lọc thông cao b| trung bình từng ô thô (nới 1 ô), rồi cắt đồ thị nhị phân a/b trong vùng đó:
 // cạnh giữa hai ô kề = độ khác trung bình + 1; ô giáp phần chỉ a (b) giữ phía a (b); hơi ưu tiên nhãn cũ và ảnh nét hơn. Đường nối đi qua chỗ hai ảnh giống nhau.
 function chonDuongNoi(cv, nhan, c) {
-  const { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi } = c, nL = lw * lh, SC = c.SC || 0.33, nC = L * SC, LAM0 = 1, LSH = 2, EPSW = 1;
+  const { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi } = c, nL = lw * lh, SC = c.SC || 0.33, nC = L * SC, LAM0 = 1, LSH = c.LSH ?? 6, EPSW = 1;   // ưu tiên ảnh nét: 2 làm chữ chỗ đổi đường nối mờ đi (21/12), 6 giữ nét
   const hop = anh.map((a, k) => { const v = new Uint8Array(nL), Hi = Gi[k], b = 0.01 * Math.min(a.w, a.h);
     for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { const X = x * L + L / 2, Y = y * L + L / 2, d = Hi[6] * X + Hi[7] * Y + Hi[8], u = (Hi[0] * X + Hi[1] * Y + Hi[2]) / d, w_ = (Hi[3] * X + Hi[4] * Y + Hi[5]) / d; if (u > b && w_ > b && u < a.w - b && w_ < a.h - b) v[y * lw + x] = 1; }
     return v; });
