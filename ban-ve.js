@@ -119,6 +119,12 @@ function doORB(cv, gray, n, mask) {
   const pts = new Float32Array(kp.size() * 2); for (let i = 0; i < kp.size(); i++) { const p = kp.get(i).pt; pts[2 * i] = p.x; pts[2 * i + 1] = p.y; } kp.delete();
   return { pts, des };
 }
+function trongVung(cv, o, H, w, h, noi = 0.06) {   // điểm ORB của o mà phép chiếu H đưa vào trong ảnh w x h (nới noi mỗi phía); trả bản sao (des mới)
+  const id = []; const mx = noi * w, my = noi * h;
+  for (let i = 0; i < o.pts.length / 2; i++) { const [x, y] = chieu(H, o.pts[2 * i], o.pts[2 * i + 1]); if (x > -mx && x < w + mx && y > -my && y < h + my) id.push(i); }
+  const des = new cv.Mat(id.length, 32, cv.CV_8U), pts = new Float32Array(id.length * 2); const dd = des.data, sd = o.des.data;
+  id.forEach((i, j) => { dd.set(sd.subarray(i * 32, i * 32 + 32), j * 32); pts[2 * j] = o.pts[2 * i]; pts[2 * j + 1] = o.pts[2 * i + 1]; }); return { pts, des };
+}
 function khop(cv, A, B, tl = 0.8) {   // trả cặp chỉ số (i trong A, j trong B) qua phép thử tỷ lệ
   if (A.des.rows < 10 || B.des.rows < 10) return [];
   const bf = new cv.BFMatcher(cv.NORM_HAMMING, false); const mm = new cv.DMatchVectorVector(); bf.knnMatch(A.des, B.des, mm, 2); const out = [];
@@ -153,16 +159,17 @@ function datAnh(cv, tong, rgba, sGan, opt = {}) {
     const [x0, y0, x1, y1] = opt.vung.map(v => v * tong.s); const id = []; for (let i = 0; i < tong.orb.pts.length / 2; i++) { const x = tong.orb.pts[2 * i], y = tong.orb.pts[2 * i + 1]; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) id.push(i); }
     if (id.length > 300) { const des = new cv.Mat(id.length, 32, cv.CV_8U), pts = new Float32Array(id.length * 2); const dd = des.data, sd = tong.orb.des.data; id.forEach((i, j) => { dd.set(sd.subarray(i * 32, i * 32 + 32), j * 32); pts[2 * j] = tong.orb.pts[2 * i]; pts[2 * j + 1] = tong.orb.pts[2 * i + 1]; }); B = { pts, des }; xoaB = true; }
   }
-  const m = khop(cv, A, B, 0.8); const xoa = () => { A.des.delete(); if (xoaB) B.des.delete(); };
-  if (m.length < 15) { xoa(); return { loi: 'ít điểm giống ảnh tổng thể (' + m.length + ')', net }; }
+  const m = khop(cv, A, B, 0.8); const giu = !!opt.giuOrb; const xoa = () => { if (!giu) A.des.delete(); if (xoaB) B.des.delete(); };   // giuOrb: trả điểm ORB (toạ độ gốc) để bước ghép dùng lại
+  const orbGoc = () => giu ? { pts: A.pts.map(v => v / sGan), des: A.des } : undefined;
+  if (m.length < 15) { xoa(); if (giu) A.des.delete(); return { loi: 'ít điểm giống ảnh tổng thể (' + m.length + ')', net }; }
   const PA = [], PB = []; for (const [i, j] of m) { PA.push(A.pts[2 * i], A.pts[2 * i + 1]); PB.push(B.pts[2 * j], B.pts[2 * j + 1]); }
   const r = phepChieuRansac(cv, PA, PB, 4); xoa();
-  if (!r || r.inl.length < 25) return { loi: 'không khớp được với ảnh tổng thể (' + (r ? r.inl.length : 0) + ' điểm)', net };
+  if (!r || r.inl.length < 25) { if (giu) A.des.delete(); return { loi: 'không khớp được với ảnh tổng thể (' + (r ? r.inl.length : 0) + ' điểm)', net }; }
   // đổi về toạ độ gốc: H_gốc = S_tong^-1 * H * S_gan
   const H = chuan(nhan3(nhan3(coGian(1 / tong.s), r.H), coGian(sGan)));
   const cap = r.inl.map(i => [PA[2 * i] / sGan, PA[2 * i + 1] / sGan, PB[2 * i] / tong.s, PB[2 * i + 1] / tong.s]);
   // kiểm hình: ảnh gần chiếu lên phải là tứ giác lồi, cỡ hợp lý
-  return { H, nInl: r.inl.length, cap, net };
+  return { H, nInl: r.inl.length, cap, net, orb: orbGoc() };
 }
 
 // kiểm một ảnh đã đặt: phủ vùng cần (ô + chồng) của ô nào tốt nhất; độ phân giải (dpi) theo khổ giấy
@@ -193,7 +200,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   const DAI = 2000; const orbs = [], anh2k = [];
   for (let k = 0; k < N; k++) {
     const s = DAI / Math.max(anh[k].w, anh[k].h); const m = await layAnh(k, s); const g = new cv.Mat(); cv.cvtColor(m, g, cv.COLOR_RGBA2GRAY); anh2k.push({ m, s });
-    const o = doORB(cv, g, 3500); g.delete(); for (let i = 0; i < o.pts.length; i++) o.pts[i] /= s; orbs.push(o); bao((k + 1) / N * 0.25, 'dò điểm ảnh ' + (k + 1) + '/' + N);
+    if (anh[k].orb) { g.delete(); orbs.push({ pts: anh[k].orb.pts, des: anh[k].orb.des, muon: true }); } else { const o = doORB(cv, g, 3500); g.delete(); for (let i = 0; i < o.pts.length; i++) o.pts[i] /= s; orbs.push(o); } bao((k + 1) / N * 0.25, 'dò điểm ảnh ' + (k + 1) + '/' + N);
   }
   const tamTong = anh.map(a => chieu(a.H, a.w / 2, a.h / 2)); const caps = [];
   for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
@@ -201,15 +208,16 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
     const Hab = chuan(nhan3(nghich3(anh[a].H), anh[b].H)); let trong = 0;
     for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const [x, y] = chieu(Hab, anh[b].w * i / 8, anh[b].h * j / 8); if (x > 0 && x < anh[a].w && y > 0 && y < anh[a].h) trong++; }
     if (trong < 6) continue;
-    const m = khop(cv, orbs[a], orbs[b], 0.8); if (m.length < 20) continue;
-    const PA = [], PB = []; for (const [i, j] of m) { PA.push(orbs[a].pts[2 * i], orbs[a].pts[2 * i + 1]); PB.push(orbs[b].pts[2 * j], orbs[b].pts[2 * j + 1]); }
+    // chỉ so điểm nằm trong vùng chồng (nới 6%) theo phép chiếu đã có: nhanh gấp nhiều lần so với so cả ảnh (21/12)
+    const Hba = nghich3(Hab), oA = trongVung(cv, orbs[a], Hba, anh[b].w, anh[b].h), oB = trongVung(cv, orbs[b], Hab, anh[a].w, anh[a].h);
+    const m = oA.pts.length >= 60 && oB.pts.length >= 60 ? khop(cv, oA, oB, 0.8) : []; const PA = [], PB = []; for (const [i, j] of m) { PA.push(oA.pts[2 * i], oA.pts[2 * i + 1]); PB.push(oB.pts[2 * j], oB.pts[2 * j + 1]); } oA.des.delete(); oB.des.delete(); if (m.length < 20) continue;
     // lọc theo vị trí dự đoán (phép chiếu từ ảnh tổng thể), rồi RANSAC
     const PA2 = [], PB2 = []; const lech = 0.06 * Math.max(anh[a].w, anh[a].h);
     for (let i = 0; i < PA.length / 2; i++) { const [px, py] = chieu(Hab, PB[2 * i], PB[2 * i + 1]); if (Math.hypot(px - PA[2 * i], py - PA[2 * i + 1]) < lech) { PA2.push(PA[2 * i], PA[2 * i + 1]); PB2.push(PB[2 * i], PB[2 * i + 1]); } }
     const r = phepChieuRansac(cv, PA2, PB2, 6); if (!r || r.inl.length < 25) continue;
     caps.push({ a, b, P: r.inl.map(i => [PA2[2 * i], PA2[2 * i + 1], PB2[2 * i], PB2[2 * i + 1]]) });
   }
-  orbs.forEach(o => o.des.delete()); ghi('cặp ảnh gần chồng nhau khớp được: ' + caps.length);
+  orbs.forEach(o => { if (!o.muon) o.des.delete(); }); ghi('cặp ảnh gần chồng nhau khớp được: ' + caps.length);
   // 4.2 chỉnh toàn cục: tham số mỗi ảnh là phép chiếu (8 số) ảnh gần (đơn vị 1/1000 điểm ảnh) -> tổng (1/1000)
   const K = 1e-3; const Hn = anh.map(a => chuan(nhan3(nhan3(coGian(K), a.H), coGian(1 / K))));
   const mau = (arr, n) => arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.floor(i * arr.length / n)]);
@@ -307,6 +315,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
       const kc = Math.min(u - b, v - b, w - b - u, h - b - v); if (kc <= 0) continue; const i = y * lw + x; const sc = Math.min(kc, cap) * sn * (opt.netCho === false ? 1 : 0.35 + 0.65 * netCho[k][i] / maxNet[i]); if (sc > diem[i]) { diem[i] = sc; nhan[i] = k; }
     }
   }
+  if (opt.duongNoi !== false && N > 1) chonDuongNoi(cv, nhan, { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi, F: opt.noiF, SC: opt.noiSC });
   if (opt.goLoi) Object.assign(opt.goLoi, { lw, lh, L, nhan: Array.from(nhan), truongSang: truongSang && truongSang.map(t => t.map(c => Array.from(c, v => +v.toFixed(3)))), nho: nho.map(m_ => Array.from(m_.data.filter((_, i) => i % 4 === 1))), tong: Array.from(tongNho.data.filter((_, i) => i % 4 === 1)) });
   let dem = 0; for (let i = 0; i < nL; i++) if (nhan[i] < 0) dem++; ghi(`nhãn xong; chỗ không ảnh gần nào phủ ${(100 * dem / nL).toFixed(1)}% (lấp bằng ảnh tổng thể)`);
   // 4.7b vùng cần soát: (1) chỗ nối lệch / không khớp: so hai ảnh hai bên chỗ nối (bản 2000 px, qua lưới nắn) ở ô 64 điểm ảnh, thử dời +-8 điểm ảnh;
@@ -462,6 +471,82 @@ function chinhCapLK(cv, caps, anh, anh2k, G, OW, OH, ghi) {
   }
   ghi(`đo lệch chỗ chồng nhau (luồng quang học): ${dem} điểm ở ${caps.length - giu}/${caps.length} cặp${giu ? `, ${giu} cặp giữ điểm ORB` : ''}`); xam.forEach(m_ => m_.delete()); return out;
 }
+// Cắt đồ thị nhỏ nhất (Dinic, lặp không đệ quy). Cạnh i lẻ là cạnh ngược của i-1. Trả mảng: 1 = phía nguồn trong đồ thị dư.
+function catDoThi(n, s, t, head, nxt, to, cap) {
+  const lev = new Int32Array(n), it = new Int32Array(n), q = new Int32Array(n), stE = new Int32Array(n + 1), EPS = 1e-9;
+  for (;;) {
+    lev.fill(-1); lev[s] = 0; let qh = 0, qt = 0; q[qt++] = s;
+    while (qh < qt) { const u = q[qh++]; for (let e = head[u]; e >= 0; e = nxt[e]) if (cap[e] > EPS && lev[to[e]] < 0) { lev[to[e]] = lev[u] + 1; q[qt++] = to[e]; } }
+    if (lev[t] < 0) break;
+    for (let i = 0; i < n; i++) it[i] = head[i];
+    let top = 0, u = s;
+    for (;;) {
+      if (u === t) { let f = Infinity, bi = 0; for (let k = 0; k < top; k++) if (cap[stE[k]] < f) { f = cap[stE[k]]; bi = k; } for (let k = 0; k < top; k++) { cap[stE[k]] -= f; cap[stE[k] ^ 1] += f; } top = bi; u = top === 0 ? s : to[stE[top - 1]]; continue; }
+      let e = it[u]; for (; e >= 0; e = nxt[e]) if (cap[e] > EPS && lev[to[e]] === lev[u] + 1) break; it[u] = e;
+      if (e >= 0) { stE[top++] = e; u = to[e]; }
+      else { lev[u] = -1; if (top === 0) break; top--; u = top === 0 ? s : to[stE[top - 1]]; it[u] = nxt[it[u]]; }
+    }
+  }
+  const den = new Uint8Array(n); const q2 = [s]; den[s] = 1; while (q2.length) { const u = q2.pop(); for (let e = head[u]; e >= 0; e = nxt[e]) if (cap[e] > EPS && !den[to[e]]) { den[to[e]] = 1; q2.push(to[e]); } }
+  return den;
+}
+
+// Chọn đường nối (21/12): đường nối theo khoảng cách tới mép ảnh hay chạy qua chỗ hai ảnh lệch nhau (nếp gấp, giấy không phẳng) -> nét đôi, bậc.
+// Với mỗi cặp ảnh đang giáp nhau trên lưới nhãn: lấy mẫu hai ảnh (bản 2000 px, qua phép chiếu + lưới nắn) ở nửa độ phân giải tờ ra trong vùng hai ảnh
+// cùng phủ, độ khác = |lọc thông cao a - lọc thông cao b| trung bình từng ô thô (nới 1 ô), rồi cắt đồ thị nhị phân a/b trong vùng đó:
+// cạnh giữa hai ô kề = độ khác trung bình + 1; ô giáp phần chỉ a (b) giữ phía a (b); hơi ưu tiên nhãn cũ và ảnh nét hơn. Đường nối đi qua chỗ hai ảnh giống nhau.
+function chonDuongNoi(cv, nhan, c) {
+  const { N, L, lw, lh, anh, anh2k, Gi, luoi, netCho, maxNet, ghi } = c, nL = lw * lh, SC = c.SC || 0.33, nC = L * SC, LAM0 = 1, LSH = 2, EPSW = 1;
+  const hop = anh.map((a, k) => { const v = new Uint8Array(nL), Hi = Gi[k], b = 0.01 * Math.min(a.w, a.h);
+    for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { const X = x * L + L / 2, Y = y * L + L / 2, d = Hi[6] * X + Hi[7] * Y + Hi[8], u = (Hi[0] * X + Hi[1] * Y + Hi[2]) / d, w_ = (Hi[3] * X + Hi[4] * Y + Hi[5]) / d; if (u > b && w_ > b && u < a.w - b && w_ < a.h - b) v[y * lw + x] = 1; }
+    return v; });
+  const xam = anh2k.map(t => { const g = new cv.Mat(); cv.cvtColor(t.m, g, cv.COLOR_RGBA2GRAY); return g; });
+  const layXam = (k, X0, Y0, W, H) => {   // ảnh k lấy mẫu ở vùng tờ ra [X0, X0 + W/SC) x [Y0, Y0 + H/SC), cỡ W x H
+    const Q = 4, gw = Math.ceil(W / Q) + 2, gh = Math.ceil(H / Q) + 2, sk = anh2k[k].s, Hi = Gi[k];
+    const sx = new cv.Mat(gh, gw, cv.CV_32F), sy = new cv.Mat(gh, gw, cv.CV_32F), mx = new cv.Mat(), my = new cv.Mat(), r = new cv.Mat(); const fx = sx.data32F, fy = sy.data32F;
+    for (let jq = 0; jq < gh; jq++) for (let iq = 0; iq < gw; iq++) { let X = X0 + (iq - 1) * Q / SC, Y = Y0 + (jq - 1) * Q / SC; if (luoi) { const dv = luoi.dich(k, X, Y); X -= dv[0]; Y -= dv[1]; }
+      const d = Hi[6] * X + Hi[7] * Y + Hi[8], t = jq * gw + iq; fx[t] = sk * (Hi[0] * X + Hi[1] * Y + Hi[2]) / d; fy[t] = sk * (Hi[3] * X + Hi[4] * Y + Hi[5]) / d; }
+    cv.resize(sx, mx, new cv.Size(gw * Q, gh * Q), 0, 0, cv.INTER_LINEAR); cv.resize(sy, my, new cv.Size(gw * Q, gh * Q), 0, 0, cv.INTER_LINEAR); sx.delete(); sy.delete();
+    const vx = mx.roi(new cv.Rect(Q, Q, W, H)), vy = my.roi(new cv.Rect(Q, Q, W, H)); cv.remap(xam[k], r, vx, vy, cv.INTER_LINEAR, cv.BORDER_REPLICATE); vx.delete(); vy.delete(); mx.delete(); my.delete();
+    const f = new cv.Mat(); r.convertTo(f, cv.CV_32F); r.delete(); const b = new cv.Mat(); cv.GaussianBlur(f, b, new cv.Size(0, 0), 4 * SC); cv.subtract(f, b, f); b.delete(); return f; };
+  const ke = new Set(); for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { const i = y * lw + x, a = nhan[i]; if (a < 0) continue; if (x + 1 < lw) { const b = nhan[i + 1]; if (b >= 0 && b !== a) ke.add(Math.min(a, b) * 256 + Math.max(a, b)); } if (y + 1 < lh) { const b = nhan[i + lw]; if (b >= 0 && b !== a) ke.add(Math.min(a, b) * 256 + Math.max(a, b)); } }
+  // cắt trên lưới thô hơn F x F ô (nhanh hơn F^2 lần trở lên); ô lớn là nút khi mọi ô con là a/b và cả hai ảnh phủ; độ khác ô lớn = lớn nhất các ô con
+  const F = c.F || 3, gw = Math.ceil(lw / F), gh = Math.ceil(lh / F), nG = gw * gh;
+  let doi = 0, giaTruoc = 0, giaSau = 0, soCap = 0, tgM = 0, tgC = 0, tgN = 0;
+  for (const key of ke) {
+    const a = key >> 8, b = key & 255;
+    // nhãn ô lớn: a / b nếu mọi ô con là a hoặc b và cả hai ảnh phủ (nút), không thì nhãn chiếm nhiều nhất (cố định)
+    const la = new Int16Array(nG), laN = new Int32Array(nG).fill(-1); let X0 = gw, Y0 = gh, X1 = -1, Y1 = -1; const nut = [];
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) { const g = gy * gw + gx; let la_ = 0, lb_ = 0, khac = 0, khongPhu = 0, dem_ = new Map();
+      for (let yy = gy * F; yy < Math.min(lh, gy * F + F); yy++) for (let xx = gx * F; xx < Math.min(lw, gx * F + F); xx++) { const i = yy * lw + xx, l = nhan[i]; dem_.set(l, (dem_.get(l) || 0) + 1); if (l === a) la_++; else if (l === b) lb_++; else khac++; if (!hop[a][i] || !hop[b][i]) khongPhu++; }
+      if (khac === 0 && khongPhu === 0 && (la_ + lb_) > 0) { laN[g] = nut.length; nut.push(g); la[g] = la_ >= lb_ ? a : b; if (gx < X0) X0 = gx; if (gx > X1) X1 = gx; if (gy < Y0) Y0 = gy; if (gy > Y1) Y1 = gy; }
+      else { let best = -1, bn = -1; for (const [l, n_] of dem_) if (n_ > bn) { bn = n_; best = l; } la[g] = best; } }
+    if (nut.length < 8) continue; soCap++; tgN += nut.length;
+    const cw = (X1 - X0 + 1) * F, ch = (Y1 - Y0 + 1) * F, W = Math.round(cw * nC), H = Math.round(ch * nC);
+    let t_ = Date.now(); const fa = layXam(a, X0 * F * L, Y0 * F * L, W, H), fb = layXam(b, X0 * F * L, Y0 * F * L, W, H); cv.absdiff(fa, fb, fa); fb.delete();
+    const dc = new cv.Mat(); cv.resize(fa, dc, new cv.Size(cw / F, ch / F), 0, 0, cv.INTER_AREA); fa.delete(); const k3 = cv.Mat.ones(3, 3, cv.CV_8U); cv.dilate(dc, dc, k3); k3.delete(); const D = new Float32Array(dc.data32F); dc.delete(); tgM += Date.now() - t_;
+    const dG = (g) => D[(((g / gw) | 0) - Y0) * (X1 - X0 + 1) + (g % gw) - X0];
+    const netG = (k, g) => { let s_ = 0, n_ = 0; const gx = g % gw, gy = (g / gw) | 0; for (let yy = gy * F; yy < Math.min(lh, gy * F + F); yy++) for (let xx = gx * F; xx < Math.min(lw, gx * F + F); xx++) { const i = yy * lw + xx; s_ += netCho[k][i] / maxNet[i]; n_++; } return s_ / n_; };
+    const n = nut.length + 2, S_ = n - 2, T_ = n - 1, mE = 16 * n + 16; const head = new Int32Array(n).fill(-1), nxt = new Int32Array(mE), to = new Int32Array(mE), cap = new Float64Array(mE); let ne = 0;
+    const them = (u, v, c1, c2) => { to[ne] = v; cap[ne] = c1; nxt[ne] = head[u]; head[u] = ne++; to[ne] = u; cap[ne] = c2; nxt[ne] = head[v]; head[v] = ne++; };
+    const cs = new Float64Array(nut.length), ct = new Float64Array(nut.length);
+    for (let q = 0; q < nut.length; q++) { const g = nut[q]; cs[q] += LSH * (1 - netG(b, g)) + (la[g] === a ? LAM0 : 0); ct[q] += LSH * (1 - netG(a, g)) + (la[g] === b ? LAM0 : 0); }
+    const keG = (g) => { const x = g % gw, y = (g / gw) | 0; return [[g + 1, x + 1 < gw], [g - 1, x > 0], [g + gw, y + 1 < gh], [g - gw, y > 0]]; };
+    for (let q = 0; q < nut.length; q++) { const g = nut[q], dg = dG(g);
+      for (const [h_, ok] of keG(g)) { if (!ok) continue; const p_ = laN[h_];
+        if (p_ >= 0) { if (h_ > g) { const w = F * ((dg + dG(h_)) / 2 + EPSW); them(q, p_, w, w); giaTruoc += la[g] !== la[h_] ? w : 0; } }
+        else if (la[h_] === a) { cs[q] += F * (dg + EPSW); giaTruoc += la[g] === b ? F * (dg + EPSW) : 0; } else if (la[h_] === b) { ct[q] += F * (dg + EPSW); giaTruoc += la[g] === a ? F * (dg + EPSW) : 0; } } }
+    for (let q = 0; q < nut.length; q++) { if (cs[q] > 0) them(S_, q, cs[q], 0); if (ct[q] > 0) them(q, T_, ct[q], 0); }
+    t_ = Date.now(); const den = catDoThi(n, S_, T_, head, nxt, to, cap); tgC += Date.now() - t_;
+    for (let q = 0; q < nut.length; q++) { const g = nut[q], l = den[q] ? a : b; la[g] = l; const gx = g % gw, gy = (g / gw) | 0;
+      for (let yy = gy * F; yy < Math.min(lh, gy * F + F); yy++) for (let xx = gx * F; xx < Math.min(lw, gx * F + F); xx++) { const i = yy * lw + xx; if (nhan[i] !== l) { nhan[i] = l; doi++; } } }
+    for (let q = 0; q < nut.length; q++) { const g = nut[q], dg = dG(g);
+      for (const [h_, ok] of keG(g)) { if (!ok) continue; const p_ = laN[h_]; if (p_ >= 0) { if (h_ > g && la[g] !== la[h_]) giaSau += F * ((dg + dG(h_)) / 2 + EPSW); } else if ((la[h_] === a && la[g] === b) || (la[h_] === b && la[g] === a)) giaSau += F * (dg + EPSW); } }
+  }
+  xam.forEach(m_ => m_.delete());
+  ghi(`chọn đường nối qua chỗ hai ảnh giống nhau: ${soCap} cặp, đổi ${doi} ô; tổng độ khác dọc đường nối ${giaTruoc.toFixed(0)} -> ${giaSau.toFixed(0)} (lấy mẫu ${tgM} ms, cắt ${tgC} ms, ${tgN} nút)`);
+}
+
 function giaiLuoi(caps, G, OW, OH, N, opt, ghi) {
   const GL = opt.GL || 64, gx = Math.ceil(OW / GL) + 1, gy = Math.ceil(OH / GL) + 1, NN = gx * gy, Nt = N * NN;
   const P = []; for (const c of caps) for (const [xa, ya, xb, yb] of c.P) { const pa = chieu(G[c.a], xa, ya), pb = chieu(G[c.b], xb, yb); P.push([c.a, pa[0], pa[1], c.b, pb[0], pb[1]]); }
