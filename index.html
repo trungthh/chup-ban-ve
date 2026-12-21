@@ -158,7 +158,7 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
-const PHIEN_BAN = '21/12/2026 02:46';
+const PHIEN_BAN = '21/12/2026 07:47';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
 { const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
@@ -400,7 +400,7 @@ async function batMay() {
   const caiDat = tr.getSettings ? tr.getSettings() : {}; const kn = tr.getCapabilities ? tr.getCapabilities() : {};
   M.track = tr; M.den = false; M.coDen = !!kn.torch; M.coChop = false; M.anhThat = null; M.kXem = null; M.mauK = []; M.xemCuoi = null; $('den').hidden = !M.coDen; $('den').textContent = 'Bật đèn';
   if (M.ic) { try { const pc = await M.ic.getPhotoCapabilities(); M.coChop = Array.isArray(pc.fillLightMode) && pc.fillLightMode.includes('flash'); } catch (e) {} }
-  log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}; đèn ${M.coDen ? 'có' : 'không'}; đèn chớp ${M.coChop ? 'có' : 'không'}${kn.zoom ? `; zoom ${kn.zoom.min}–${kn.zoom.max}` : ''}`);
+  log(`máy ảnh: xem ${v.videoWidth}x${v.videoHeight}; ảnh chụp lớn nhất ${M.max ? M.max.w + 'x' + M.max.h + ' (' + (M.max.w * M.max.h / 1e6).toFixed(1) + ' MP)' : 'không rõ'}${caiDat.focusMode ? '; lấy nét ' + caiDat.focusMode : ''}; đèn ${M.coDen ? 'có' : 'không'}; đèn chớp ${M.coChop ? 'có' : 'không'}${kn.zoom ? `; zoom ${kn.zoom.min}–${kn.zoom.max}` : ''}${kn.width && kn.width.max ? `; hình xem lớn nhất máy cho ${kn.width.max}x${kn.height && kn.height.max}` : ''}`);
   thongSoMay();
   M.khoaTruoc = M.khoaHien = null; M.dem = 0; M.dat = false; M.gocXem = 0; M.vetMay = null; $('toanMH').hidden = !coToanMH;
   $('mayAnh').hidden = false; $('mayAnh').scrollIntoView({ behavior: 'smooth' }); M.chay = true; nutChupNhan(); vongXem();
