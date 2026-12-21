@@ -250,11 +250,13 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
     if (trong < 6) continue;
     // chỉ so điểm nằm trong vùng chồng (nới 6%) theo phép chiếu đã có: nhanh gấp nhiều lần so với so cả ảnh (21/12)
     const Hba = nghich3(Hab), oA = trongVung(cv, orbs[a], Hba, anh[b].w, anh[b].h), oB = trongVung(cv, orbs[b], Hab, anh[a].w, anh[a].h);
-    const m = oA.pts.length >= 60 && oB.pts.length >= 60 ? khop(cv, oA, oB, 0.8) : []; const PA = [], PB = []; for (const [i, j] of m) { PA.push(oA.pts[2 * i], oA.pts[2 * i + 1]); PB.push(oB.pts[2 * j], oB.pts[2 * j + 1]); } oA.des.delete(); oB.des.delete(); if (m.length < 20) continue;
+    const m = oA.pts.length >= 60 && oB.pts.length >= 60 ? khop(cv, oA, oB, 0.8) : []; const PA = [], PB = []; for (const [i, j] of m) { PA.push(oA.pts[2 * i], oA.pts[2 * i + 1]); PB.push(oB.pts[2 * j], oB.pts[2 * j + 1]); } oA.des.delete(); oB.des.delete();
+    const tt = opt.ghiThu ? [a, b, trong, oA.pts.length / 2, oB.pts.length / 2, m.length] : null; if (tt) opt.ghiThu.push(tt);   // chạy thử: cặp nào khớp được, rớt ở bước nào
+    if (m.length < 20) continue;
     // lọc theo vị trí dự đoán (phép chiếu từ ảnh tổng thể), rồi RANSAC
     const PA2 = [], PB2 = []; const lech = 0.06 * Math.max(anh[a].w, anh[a].h);
     for (let i = 0; i < PA.length / 2; i++) { const [px, py] = chieu(Hab, PB[2 * i], PB[2 * i + 1]); if (Math.hypot(px - PA[2 * i], py - PA[2 * i + 1]) < lech) { PA2.push(PA[2 * i], PA[2 * i + 1]); PB2.push(PB[2 * i], PB[2 * i + 1]); } }
-    const r = phepChieuRansac(cv, PA2, PB2, 6); if (!r || r.inl.length < 25) continue;
+    const r = phepChieuRansac(cv, PA2, PB2, 6); if (tt) tt.push(PA2.length / 2, r ? r.inl.length : 0); if (!r || r.inl.length < 25) continue;
     caps.push({ a, b, P: r.inl.map(i => [PA2[2 * i], PA2[2 * i + 1], PB2[2 * i], PB2[2 * i + 1]]) });
   }
   orbs.forEach(o => { if (!o.muon) o.des.delete(); }); ghi('cặp ảnh gần chồng nhau khớp được: ' + caps.length);
@@ -401,7 +403,24 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
       let bx = 0, by = 0, r2 = Infinity; for (let dy = -SW; dy <= SW; dy++) for (let dx = -SW; dx <= SW; dx++) if (V[(dy + SW) * D + dx + SW] >= best - 0.01 && dx * dx + dy * dy < r2) { r2 = dx * dx + dy * dy; bx = dx; by = dy; }
       let v2 = -2; for (let dy = -SW; dy <= SW; dy++) for (let dx = -SW; dx <= SW; dx++) if ((dx - bx) ** 2 + (dy - by) ** 2 > 9 && V[(dy + SW) * D + dx + SW] > v2) v2 = V[(dy + SW) * D + dx + SW];
       let nbx = -2, fx = 0, fy = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const v = nccG(qa, qb, nx, cx, cw, 2 * bx + dx, 2 * by + dy); if (v > nbx) { nbx = v; fx = 2 * bx + dx; fy = 2 * by + dy; } }
-      return nbx >= 0.75 && nbx - n0 >= 0.3 && best - v2 >= 0.1 ? { nb: nbx, dx: fx, dy: fy } : null; };
+      if (opt.luuXa && opt.luuXa.length < 600) opt.luuXa.push({ ka, kb, X0, Y0, n0, best, v2, bx, by, nb: nbx, fx, fy, nx, qa: Array.from(qa, Math.round), qb: Array.from(qb, Math.round) });   // gỡ lỗi
+      if (nbx >= (opt.xaNguong ?? 0.75) && nbx - n0 >= 0.3 && best - v2 >= 0.1) return { nb: nbx, dx: fx, dy: fy };
+      // nét thẳng dài (21/12 chiều, A55: khung, đường kẻ gãy 30-50 điểm ảnh): khớp đều dọc theo nét nên không có đỉnh riêng, chỉ biết độ dời vuông góc với nét.
+      // Các chỗ khớp gần đỉnh (kém dưới 0,1) nằm trên một dải mảnh (độ lệch chuẩn theo chiều ngang dải đến 1,5 ô 1/4): lấy độ dời vuông góc với dải
+      // (dọc nét coi như không dời, như dò gần); nhiều dải song song, mảng rộng (bảng, chữ lặp) thì dải không mảnh: bỏ như cũ
+      if (opt.xaDai === false) return null;
+      let sN = 0, sX = 0, sY = 0, sXX = 0, sYY = 0, sXY = 0;
+      for (let dy = -SW; dy <= SW; dy++) for (let dx = -SW; dx <= SW; dx++) if (V[(dy + SW) * D + dx + SW] >= best - 0.1) { sN++; sX += dx; sY += dy; sXX += dx * dx; sYY += dy * dy; sXY += dx * dy; }
+      const mX = sX / sN, mY = sY / sN, cxx = sXX / sN - mX * mX, cyy = sYY / sN - mY * mY, cxy = sXY / sN - mX * mY;
+      const tr = cxx + cyy, dt = Math.sqrt(Math.max(0, (cxx - cyy) ** 2 / 4 + cxy * cxy)), lMin = tr / 2 - dt;
+      if (Math.sqrt(Math.max(0, lMin)) > 1.5 || Math.sqrt(tr / 2 + dt) < 3) return null;   // không mảnh, hoặc gọn một chỗ (không phải dải: đã xét ở trên)
+      let ux = Math.abs(cxy) > 1e-9 ? lMin - cyy : (cxx <= cyy ? 1 : 0), uy = Math.abs(cxy) > 1e-9 ? cxy : (cxx <= cyy ? 0 : 1); const un = Math.hypot(ux, uy); ux /= un; uy /= un;   // pháp tuyến dải (vectơ riêng trị nhỏ)
+      let pb_ = -2, px = 0, py = 0; for (let dy = -SW; dy <= SW; dy++) for (let dx = -SW; dx <= SW; dx++) if (V[(dy + SW) * D + dx + SW] > pb_) { pb_ = V[(dy + SW) * D + dx + SW]; px = dx; py = dy; }
+      // độ khớp lấy ở đỉnh (chỉnh ở 1/2 quanh đỉnh), độ dời đưa về chỉ lấy phần vuông góc với dải (điểm trên dải gần không dời nhất)
+      let nr = -2, hx = 0, hy = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const qx = 2 * px + dx, qy = 2 * py + dy; if (Math.abs(qx) > cx || Math.abs(qy) > cx) continue; const v = nccG(qa, qb, nx, cx, cw, qx, qy); if (v > nr) { nr = v; hx = qx; hy = qy; } }
+      const t = hx * ux + hy * uy, gx = Math.round(t * ux), gy = Math.round(t * uy);
+      if (opt.luuXa && opt.luuXa.length) Object.assign(opt.luuXa[opt.luuXa.length - 1], { dai: [ux, uy, Math.sqrt(Math.max(0, lMin)), nr, gx, gy] });
+      return nr >= 0.75 && nr - n0 >= 0.3 ? { nb: nr, dx: gx, dy: gy, dai: true } : null; };
     const dl = (a) => { let s_ = 0, s2 = 0; for (let j = 0; j < cw; j++) for (let i = 0; i < cw; i++) { const v = a[(c0 + j) * n + c0 + i]; s_ += v; s2 += v * v; } const m = cw * cw; return Math.sqrt(Math.max(0, s2 / m - (s_ / m) ** 2)); };
     const CB = B / L, bwc = Math.ceil(lw / CB), bhc = Math.ceil(lh / CB); const co = new Int8Array(bwc * bhc), lechBlk = new Float32Array(bwc * bhc);   // 1 lệch, 2 không khớp
     let nSo = 0; const dichDo = []; const GS = { mieng: 0, do: 0, xa: 0 }, tS0 = performance.now();
@@ -413,7 +432,8 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
       const ka = Math.floor(key / 100), kb = key % 100; const X0 = bx_ * B, Y0 = by_ * B;
       let tS = performance.now(); const pa = mieng(ka, X0, Y0); if (!pa) continue; const pb = mieng(kb, X0, Y0); if (!pb) continue; if (opt.doGio) { GS.mieng += performance.now() - tS; tS = performance.now(); }
       if (dl(pa) < 8 || dl(pb) < 8) continue;   // không có nét: lệch cũng không thấy
-      nSo++; const n0 = ncc(pa, pb, 0, 0); let nb = n0, bdx = 0, bdy = 0;
+      nSo++; if (opt.luuDG && SH === opt.danhGiaSH) opt.luuDG.push({ ka, kb, X0, Y0, n, pa: Array.from(pa, Math.round), pb: Array.from(pb, Math.round) });   // chạy thử: miếng để đo chỗ nối
+      const n0 = ncc(pa, pb, 0, 0); let nb = n0, bdx = 0, bdy = 0;
       if (!GAN) { for (let dy = -SH; dy <= SH; dy++) for (let dx = -SH; dx <= SH; dx++) { if (!dx && !dy) continue; const v = ncc(pa, pb, dx, dy); if (v > nb) { nb = v; bdx = dx; bdy = dy; } } }
       else {   // dò rộng: đường thẳng dài khớp đều dọc theo nó; trong các chỗ khớp gần bằng đỉnh (kém dưới GAN), lấy chỗ dời ít nhất (vuông góc với nét)
         const V = new Float32Array((2 * SH + 1) ** 2); for (let dy = -SH; dy <= SH; dy++) for (let dx = -SH; dx <= SH; dx++) { const v = dx || dy ? ncc(pa, pb, dx, dy) : n0; V[(dy + SH) * (2 * SH + 1) + dx + SH] = v; if (v > nb) nb = v; }
@@ -461,8 +481,10 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   // (khớp nhất từ 0,7, dời 2,5-12 điểm ảnh) thì lấy chính độ dời đó làm điểm khớp thêm (nặng gấp 4), giải lại lưới nắn rồi mới hoà; đường nối giữ nguyên
   const phanHoi = opt.phanHoi === false || !luoi ? null : [];
   let soat = opt.soat === false && !phanHoi ? [] : tinhSoat(luoi, phanHoi);
-  const VONG = opt.phanHoiVong ?? 2; let capThem = [];   // 2 vòng: vòng sau bắt các chỗ vòng trước đưa về tầm đo
-  for (let vong = 0; phanHoi && phanHoi.length && vong < VONG; vong++) {
+  // vòng sau bắt các chỗ vòng trước đưa về tầm đo. 21/12 chiều (A55, giấy gồ ở nếp gấp): 4 vòng (trước 2), từ vòng 2 dừng sớm khi còn dưới 10 chỗ;
+  // 3 bộ A55: chỗ nối còn lệch từ 12 điểm ảnh 54 -> 32 (cùng sửa nét thẳng dài ở dò xa), mỗi vòng thêm khoảng 8 giây (Node máy nhà)
+  const VONG = opt.phanHoiVong ?? 4; let capThem = [];
+  for (let vong = 0; phanHoi && phanHoi.length >= (vong ? 10 : 1) && vong < VONG; vong++) {
     const them = phanHoi.map(({ ka, kb, X, Y, sx, sy }) => { const da = luoi.dich(ka, X, Y), db = luoi.dich(kb, X + sx, Y + sy); const pa = chieu(Gi[ka], X - da[0], Y - da[1]), pb = chieu(Gi[kb], X + sx - db[0], Y + sy - db[1]); return { a: ka, b: kb, P: [0, 1, 2, 3].map(() => [pa[0], pa[1], pb[0], pb[1]]) }; });
     capThem = capThem.concat(them); ghi(`phản hồi chỗ nối${VONG > 1 ? ' vòng ' + (vong + 1) : ''}: ${phanHoi.length} chỗ đo được độ dời, giải lại lưới nắn`); luoi = giaiLuoi([...capLuoi, ...capThem], G, OW, OH, N, opt, ghi);
     phanHoi.length = 0; soat = opt.soat === false && vong === VONG - 1 ? [] : tinhSoat(luoi, vong < VONG - 1 ? phanHoi : null);
@@ -524,7 +546,7 @@ async function ghep(cv, anh, tong, quad, tyLe, khoMm, dpi, layAnh, layTong, bao 
   if (opt.lamDep !== false && opt.lamDep !== 'tho') { const tt = lamDep(cv, out, OW, OH, opt); ghi('làm đẹp xong (nền trắng, chống nếp gấp, làm nét): ' + JSON.stringify(tt)); }
   else if (opt.lamDep !== 'tho') { lamPhangCu(cv, out, OW, OH, L, lw, lh); ghi('làm phẳng nền (kiểu cũ)'); }   // 'tho': để nguyên bản ghép (chạy thử bước làm đẹp riêng)
   ghi(`xong: ${OW}x${OH} (${dpi} dpi, khổ ${khoMm} mm)`); bao(1, 'xong');
-  return { out, OW, OH, log, saiDau, saiCuoi, nCap: caps.length, soat, luoiTk: luoi ? luoi.tk : null, tkSoat: opt.thongKeSoat, mieng: opt.luuMieng };
+  return { out, OW, OH, log, saiDau, saiCuoi, nCap: caps.length, soat, luoiTk: luoi ? luoi.tk : null, tkSoat: opt.thongKeSoat, mieng: opt.luuMieng, luuXa: opt.luuXa, luuDG: opt.luuDG, ghiThu: opt.ghiThu };
 }
 
 /* ---------- nắn cục bộ theo lưới (như bv/ghep_noi.py) ---------- */

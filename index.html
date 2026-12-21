@@ -158,7 +158,7 @@ async function napCv() {
   if (!c.Mat) await new Promise(r => { c.onRuntimeInitialized = r; });
   cv = c; $('trangThai').textContent = 'Sẵn sàng. Bắt đầu bằng ảnh cả tờ.'; log('nạp thư viện xong');
 }
-const PHIEN_BAN = '21/12/2026 12:31';
+const PHIEN_BAN = '21/12/2026 15:51';
 napCv().catch(e => { $('trangThai').textContent = 'Lỗi: ' + e.message; });
 { const ua = navigator.userAgent, wv = /Android/.test(ua) && /; wv\)/.test(ua); if (wv) $('canhBaoApp').hidden = false; log('bản trang ' + PHIEN_BAN + '; mở bằng: ' + (wv ? 'trình duyệt nhúng trong ứng dụng' : 'trình duyệt') + ' · ' + ua.slice(0, 160)); }
 
@@ -501,7 +501,10 @@ $('toanMH').onclick = () => document.fullscreenElement ? document.exitFullscreen
 document.addEventListener('fullscreenchange', () => { const fs = !!document.fullscreenElement; $('toanMH').textContent = fs ? 'Thoát toàn màn hình' : 'Toàn màn hình'; $('xoayMH').hidden = !fs || !(screen.orientation && screen.orientation.lock); if (!fs) { M.huongMH = 0; $('xoayMH').textContent = 'Xoay màn hình (đang dọc)'; } log(fs ? 'vào toàn màn hình' : 'thoát toàn màn hình'); });
 $('xoayMH').onclick = async () => { const i = ((M.huongMH || 0) + 1) % HUONG_MH.length;
   try { await screen.orientation.lock(HUONG_MH[i][0]); M.huongMH = i; $('xoayMH').textContent = `Xoay màn hình (đang ${HUONG_MH[i][1]})`; log('khoá màn hình ' + HUONG_MH[i][0]); }
-  catch (e) { baoNhanh('Máy không cho trang xoay màn hình (' + (e.name || e) + '): bật Tự động xoay của điện thoại rồi xoay máy.', true); log('xoay màn hình lỗi: ' + (e.message || e.name)); } };
+  catch (e) {
+    // AbortError: lệnh xoay còn chờ thì bị huỷ khi thoát toàn màn hình hoặc bấm xoay lần nữa (A55 21/12: hiện báo lỗi lúc thoát): không phải lỗi, không báo
+    if (e && e.name === 'AbortError') { log('xoay màn hình: lệnh trước bị huỷ (thoát toàn màn hình hoặc bấm xoay tiếp)'); return; }
+    baoNhanh('Máy không cho trang xoay màn hình (' + (e.name || e) + '): bật Tự động xoay của điện thoại rồi xoay máy.', true); log('xoay màn hình lỗi: ' + (e.message || e.name)); } };
 function thongSoMay() {
   const v = $('vid'), co = M.anhThat || M.max, c = coAnhTheoXem(), vt = vungThay();
   const thay = c && vt && vt.w * vt.h < 0.97 * c.w * c.h ? `, màn hình thấy phần giữa ${vt.w} x ${vt.h} (${(vt.w * vt.h / 1e6).toFixed(0)} MP)` : '';
